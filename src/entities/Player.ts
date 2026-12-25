@@ -22,6 +22,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   private coyoteTimerMs = 0;
   private jumpBufferTimerMs = 0;
+  private airJumpsRemaining = 1;
   private invulnTimerMs = 0;
   private bubbleTimerMs = 0;
   private readonly nameLabel: Phaser.GameObjects.Text;
@@ -106,6 +107,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const onGround = this.isStandingOnSolid();
     if (onGround) {
       this.coyoteTimerMs = this.config.coyoteTimeMs;
+      this.airJumpsRemaining = 1;
       this.lastSafeX = this.x;
       this.lastSafeY = this.y;
     } else {
@@ -130,12 +132,22 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       body.setDragX(this.config.drag);
     }
 
-    // Zıplama (coyote time + jump buffer)
+    // Zıplama (coyote time + jump buffer) ve havada Yıldız Çift Zıplaması
     if (this.jumpBufferTimerMs > 0 && this.coyoteTimerMs > 0) {
       body.setVelocityY(this.config.jumpVelocity);
       this.jumpBufferTimerMs = 0;
       this.coyoteTimerMs = 0;
       audioSystem.playJump(this.config.id === 'elis_eva');
+    } else if (input.jumpJustPressed && !onGround && this.coyoteTimerMs <= 0 && this.airJumpsRemaining > 0) {
+      const mult =
+        this.config.id === 'elis_eva'
+          ? PHYSICS_CONSTANTS.doubleJumpElisMultiplier
+          : PHYSICS_CONSTANTS.doubleJumpMiracMultiplier;
+      body.setVelocityY(this.config.jumpVelocity * mult);
+      this.airJumpsRemaining -= 1;
+      this.jumpBufferTimerMs = 0;
+      audioSystem.playDoubleJump(this.config.id === 'elis_eva');
+      this.spawnAirJumpPuff();
     }
 
     // Değişken zıplama yüksekliği
@@ -169,6 +181,30 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public bounceAfterStomp(): void {
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setVelocityY(PHYSICS_CONSTANTS.stompBounceVelocity);
+    this.airJumpsRemaining = 1;
+  }
+
+  public launchFromBouncePad(velocityY: number): void {
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.setVelocityY(velocityY);
+    this.airJumpsRemaining = 1;
+    this.coyoteTimerMs = 0;
+    this.jumpBufferTimerMs = 0;
+    this.spawnAirJumpPuff();
+  }
+
+  private spawnAirJumpPuff(): void {
+    const puff = this.scene.add.particles(this.x, this.y + 24, 'particle_spark', {
+      speed: { min: 45, max: 130 },
+      angle: { min: 20, max: 160 },
+      scale: { start: 1.0, end: 0 },
+      lifespan: 340,
+      quantity: 8,
+      emitting: false,
+    });
+    puff.setDepth(13);
+    puff.explode(8);
+    this.scene.time.delayedCall(400, () => puff.destroy());
   }
 
   public takeDamage(knockbackX: number, ignoreInvuln = false): boolean {

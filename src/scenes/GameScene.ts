@@ -49,10 +49,12 @@ export class GameScene extends Phaser.Scene {
   private elisEva!: Player;
   private coopCamera!: CoopCameraSystem;
   private princess: Princess | null = null;
-  private goalFlag: Phaser.Physics.Arcade.Sprite | null = null;
+  private goalPortal: Phaser.Physics.Arcade.Sprite | null = null;
+  private highFiveCooldownMs = 0;
 
   private solidPlatforms!: Phaser.Physics.Arcade.StaticGroup;
   private breakableBricks!: Phaser.Physics.Arcade.StaticGroup;
+  private bouncePads!: Phaser.Physics.Arcade.StaticGroup;
   private movingPlatforms: MovingPlatformRuntime[] = [];
   private coins!: Phaser.Physics.Arcade.Group;
   private enemies: Enemy[] = [];
@@ -81,7 +83,8 @@ export class GameScene extends Phaser.Scene {
     this.movingPlatforms = [];
     this.enemies = [];
     this.princess = null;
-    this.goalFlag = null;
+    this.goalPortal = null;
+    this.highFiveCooldownMs = 0;
     this.lastHudEmitMs = 0;
   }
 
@@ -91,6 +94,7 @@ export class GameScene extends Phaser.Scene {
     this.drawBackground();
     this.buildPlatforms();
     this.buildBreakableBricks();
+    this.buildBouncePads();
     this.buildMovingPlatforms();
     this.buildCoins();
     this.buildEnemies();
@@ -145,12 +149,33 @@ export class GameScene extends Phaser.Scene {
         deco.fillCircle(x + 26, y - 10, 34);
         deco.fillCircle(x + 56, y, 26);
       }
+      // Parlayan çiçek noktaları
+      const flowerColors = [0xf472b6, 0xfacc15, 0xa78bfa, 0x38bdf8];
+      for (let x = 60; x < this.levelData.worldWidth; x += 145) {
+        const fcol = flowerColors[x % flowerColors.length];
+        this.add.circle(x, GAME_HEIGHT - 125, 4, fcol, 0.85).setScrollFactor(0.45).setDepth(-3);
+      }
     } else if (theme.id === 'cave') {
       for (let x = 60; x < this.levelData.worldWidth * 0.5; x += 180) {
         deco.fillTriangle(x - 24, 0, x + 24, 0, x, 90 + (x % 50));
         deco.fillRect(x - 14, 240, 28, GAME_HEIGHT);
       }
+      // Parlayan mağara kristalleri
+      for (let x = 120; x < this.levelData.worldWidth * 0.5; x += 210) {
+        const crystal = this.add.graphics().setScrollFactor(0.35).setDepth(-4);
+        crystal.fillStyle(x % 2 === 0 ? 0x22d3ee : 0xc084fc, 0.55);
+        crystal.fillTriangle(x - 12, GAME_HEIGHT - 120, x + 12, GAME_HEIGHT - 120, x, GAME_HEIGHT - 195);
+      }
     } else if (theme.id === 'sky') {
+      // Gökkuşağı kemeri
+      const rainbow = this.add.graphics().setScrollFactor(0).setDepth(-8);
+      const bands = [0xf472b6, 0xfb923c, 0xfacc15, 0x4ade80, 0x38bdf8, 0xc084fc];
+      bands.forEach((col, i) => {
+        rainbow.lineStyle(12, col, 0.22);
+        rainbow.beginPath();
+        rainbow.arc(GAME_WIDTH / 2, GAME_HEIGHT + 40, 520 - i * 14, Math.PI, Math.PI * 2);
+        rainbow.strokePath();
+      });
       for (let x = 40; x < this.levelData.worldWidth * 0.5; x += 220) {
         const y = 130 + ((x * 7) % 280);
         deco.fillCircle(x, y, 36);
@@ -158,10 +183,19 @@ export class GameScene extends Phaser.Scene {
         deco.fillCircle(x + 68, y, 32);
       }
     } else {
-      // Şato sütunları ve alt lav parıltısı
+      // Şato sütunları, mor meşale ışıkları ve alt lav parıltısı
       for (let x = 40; x < this.levelData.worldWidth * 0.5; x += 200) {
         deco.fillRect(x, 120, 48, GAME_HEIGHT - 120);
         deco.fillRect(x - 8, 120, 64, 22);
+        const torch = this.add.circle(x + 24, 240, 14, 0xc084fc, 0.5).setScrollFactor(0.25).setDepth(-4);
+        this.tweens.add({
+          targets: torch,
+          alpha: { from: 0.25, to: 0.65 },
+          scale: { from: 0.9, to: 1.25 },
+          duration: 600 + (x % 300),
+          yoyo: true,
+          repeat: -1,
+        });
       }
       const lava = this.add.graphics().setScrollFactor(0).setDepth(-4);
       lava.fillGradientStyle(0xef4444, 0xef4444, 0x991b1b, 0x991b1b, 0.45);
@@ -198,6 +232,16 @@ export class GameScene extends Phaser.Scene {
       brick.setDepth(3);
       brick.setData('hasStar', Boolean(b.hasStar));
       brick.refreshBody();
+    }
+  }
+
+  private buildBouncePads(): void {
+    this.bouncePads = this.physics.add.staticGroup();
+    for (const bp of this.levelData.bouncePads) {
+      const pad = this.bouncePads.create(bp.x, bp.y, 'bounce_pad') as Phaser.Physics.Arcade.Sprite;
+      pad.setDepth(4);
+      pad.setData('power', bp.power ?? PHYSICS_CONSTANTS.bouncePadVelocity);
+      pad.refreshBody();
     }
   }
 
@@ -251,14 +295,26 @@ export class GameScene extends Phaser.Scene {
 
   private buildGoal(): void {
     const goal = this.levelData.goal;
-    if (goal.type === 'flag') {
-      const flag = this.physics.add.sprite(goal.x, goal.y, 'flag_pole').setOrigin(0.5, 1).setDepth(6);
-      const body = flag.body as Phaser.Physics.Arcade.Body;
+    if (goal.type === 'portal') {
+      const portal = this.physics.add
+        .sprite(goal.x, goal.y, 'star_portal')
+        .setOrigin(0.5, 1)
+        .setDepth(6);
+      const body = portal.body as Phaser.Physics.Arcade.Body;
       body.setAllowGravity(false);
       body.setImmovable(true);
-      body.setSize(38, 146);
-      body.setOffset(9, 4);
-      this.goalFlag = flag;
+      body.setSize(52, 128);
+      body.setOffset(16, 12);
+      this.tweens.add({
+        targets: portal,
+        scaleX: { from: 0.97, to: 1.05 },
+        scaleY: { from: 0.98, to: 1.04 },
+        duration: 950,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+      this.goalPortal = portal;
     } else {
       this.princess = new Princess(this, goal.x, goal.y);
     }
@@ -309,9 +365,28 @@ export class GameScene extends Phaser.Scene {
         });
       }
 
-      if (this.goalFlag) {
-        this.physics.add.overlap(player, this.goalFlag, () => {
-          this.handleFlagReached();
+      this.physics.add.overlap(player, this.bouncePads, (_pObj, padObj) => {
+        const p = _pObj as Player;
+        const pad = padObj as Phaser.Physics.Arcade.Sprite;
+        const pBody = p.body as Phaser.Physics.Arcade.Body;
+        if (p.isDowned || pBody.velocity.y < -120) return;
+        const power = (pad.getData('power') as number | undefined) ?? PHYSICS_CONSTANTS.bouncePadVelocity;
+        p.launchFromBouncePad(power);
+        audioSystem.playBouncePad();
+        this.spawnSparkles(pad.x, pad.y - 8, 10);
+        this.tweens.add({
+          targets: pad,
+          scaleY: 0.55,
+          scaleX: 1.25,
+          duration: 110,
+          yoyo: true,
+          ease: 'Quad.easeOut',
+        });
+      });
+
+      if (this.goalPortal) {
+        this.physics.add.overlap(player, this.goalPortal, () => {
+          this.handlePortalReached();
         });
       }
       if (this.princess) {
@@ -411,14 +486,18 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private handleFlagReached(): void {
+  private handlePortalReached(): void {
     if (this.levelCleared) return;
     this.levelCleared = true;
     this.score += SCORE_VALUES.levelClearBonus;
     audioSystem.playLevelClear();
     this.emitHud(true);
-    this.spawnSparkles(this.goalFlag?.x ?? this.mirac.x, (this.goalFlag?.y ?? this.mirac.y) - 90, 22);
-    this.showBanner('Bölüm Tamamlandı!', `+${SCORE_VALUES.levelClearBonus} Bonus Puan`, 1500);
+    this.spawnSparkles(
+      this.goalPortal?.x ?? this.mirac.x,
+      (this.goalPortal?.y ?? this.mirac.y) - 74,
+      26,
+    );
+    this.showBanner('Yıldız Geçidi Açıldı!', `+${SCORE_VALUES.levelClearBonus} Bonus Puan`, 1500);
 
     this.time.delayedCall(1650, () => {
       const nextIndex = this.levelIndex + 1;
@@ -558,7 +637,51 @@ export class GameScene extends Phaser.Scene {
 
     for (const enemy of this.enemies) {
       if (enemy.active) {
-        enemy.updateEnemy();
+        enemy.updateEnemy(dtMs);
+      }
+    }
+
+    // Co-op Çak Bir Beşlik ("Takım Gücü!")
+    this.highFiveCooldownMs = Math.max(0, this.highFiveCooldownMs - dtMs);
+    if (
+      !this.levelCleared &&
+      !this.mirac.isDowned &&
+      !this.elisEva.isDowned &&
+      this.highFiveCooldownMs <= 0
+    ) {
+      const dist = Phaser.Math.Distance.Between(
+        this.mirac.x,
+        this.mirac.y,
+        this.elisEva.x,
+        this.elisEva.y,
+      );
+      const anyAirborne = !this.mirac.isStandingOnSolid() || !this.elisEva.isStandingOnSolid();
+      if (dist < PHYSICS_CONSTANTS.highFiveRadius && anyAirborne) {
+        this.highFiveCooldownMs = PHYSICS_CONSTANTS.highFiveCooldownMs;
+        this.score += SCORE_VALUES.highFiveBonus;
+        audioSystem.playHighFive();
+        const midX = (this.mirac.x + this.elisEva.x) / 2;
+        const midY = (this.mirac.y + this.elisEva.y) / 2 - 22;
+        this.spawnSparkles(midX, midY, 14);
+        const pop = this.add
+          .text(midX, midY, `Takım Gücü! +${SCORE_VALUES.highFiveBonus}`, {
+            fontSize: '18px',
+            fontStyle: 'bold',
+            color: '#fde047',
+            stroke: '#1e1b4b',
+            strokeThickness: 4,
+          })
+          .setOrigin(0.5)
+          .setDepth(25);
+        this.tweens.add({
+          targets: pop,
+          y: midY - 46,
+          alpha: 0,
+          duration: 900,
+          ease: 'Quad.easeOut',
+          onComplete: () => pop.destroy(),
+        });
+        this.emitHud(true);
       }
     }
 

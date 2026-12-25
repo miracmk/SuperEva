@@ -64,7 +64,7 @@ export class MenuScene extends Phaser.Scene {
       'mirac_walk',
       'Miraç',
       '1. Oyuncu',
-      '← / →  Hareket\n↑ / Space  Zıplama',
+      '← / →  Hareket\n↑ / Space  Çift Zıplama',
       0x1d4ed8,
     );
 
@@ -75,7 +75,7 @@ export class MenuScene extends Phaser.Scene {
       'elis_eva_walk',
       'Elis Eva',
       '2. Oyuncu (Çocuk Dostu)',
-      'A / D  Hareket\nW  Yüksek Zıplama',
+      'A / D  Hareket\nW  Çift Yıldız Zıplama',
       0xbe185d,
     );
 

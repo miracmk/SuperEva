@@ -106,6 +106,32 @@ class AudioSystem {
     this.playTone(ctx, 'square', base, peak, now, 0.14, 0.09);
   }
 
+  public playDoubleJump(isHighPitch = false): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const base = isHighPitch ? 560 : 480;
+    this.playTone(ctx, 'triangle', base, base * 1.45, now, 0.09, 0.095);
+    this.playTone(ctx, 'sine', base * 1.25, base * 1.85, now + 0.055, 0.12, 0.08);
+  }
+
+  public playBouncePad(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(ctx, 'triangle', 180, 640, now, 0.14, 0.13);
+    this.playTone(ctx, 'sine', 640, 520, now + 0.13, 0.14, 0.09);
+  }
+
+  public playHighFive(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(ctx, 'triangle', 1046.5, 1046.5, now, 0.11, 0.075);
+    this.playTone(ctx, 'triangle', 1318.51, 1318.51, now + 0.05, 0.13, 0.075);
+    this.playTone(ctx, 'sine', 1567.98, 1567.98, now + 0.1, 0.2, 0.08);
+  }
+
   public playCoin(): void {
     const ctx = this.readyContext();
     if (!ctx) return;

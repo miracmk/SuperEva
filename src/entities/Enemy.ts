@@ -6,11 +6,18 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private readonly minX: number;
   private readonly maxX: number;
   private readonly patrolSpeed: number;
+  private readonly variant: NonNullable<EnemyDef['variant']>;
+  private readonly textureKey: string;
   private direction: 1 | -1 = -1;
+  private bobTimer = Math.random() * Math.PI * 2;
   public isDefeated = false;
 
   constructor(scene: Phaser.Scene, def: EnemyDef) {
-    super(scene, def.x, def.y, 'enemy_sheet', 0);
+    const variant = def.variant ?? 'bug';
+    const textureKey = `enemy_${variant}`;
+    super(scene, def.x, def.y, textureKey, 0);
+    this.variant = variant;
+    this.textureKey = textureKey;
     this.minX = def.minX;
     this.maxX = def.maxX;
     this.patrolSpeed = def.speed;
@@ -24,16 +31,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     body.setCollideWorldBounds(false);
 
     this.setDepth(8);
-    this.play('enemy_walk');
-
-    if (def.variant === 'knight') {
-      this.setTint(0xc4b5fd);
-    } else if (def.variant === 'bat') {
-      this.setTint(0x94a3b8);
-    }
+    this.play(`${this.textureKey}_walk`);
   }
 
-  public updateEnemy(): void {
+  public updateEnemy(dtMs = 16): void {
     if (this.isDefeated) return;
     const body = this.body as Phaser.Physics.Arcade.Body;
 
@@ -45,6 +46,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
     body.setVelocityX(this.direction * this.patrolSpeed);
     this.setFlipX(this.direction > 0);
+
+    // Ruh ve bulut yaratıklarına hafif süzülme hissi
+    if (this.variant === 'spirit' || this.variant === 'cloud') {
+      this.bobTimer += dtMs * 0.008;
+      this.setScale(1, 1 + Math.sin(this.bobTimer) * 0.07);
+    }
   }
 
   public stomp(): void {
@@ -53,7 +60,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.enable = false;
-    this.play('enemy_squished');
+    this.setScale(1, 1);
+    this.play(`${this.textureKey}_squished`);
     audioSystem.playEnemyStomp();
 
     this.scene.tweens.add({

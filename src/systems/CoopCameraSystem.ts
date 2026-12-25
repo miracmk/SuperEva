@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { COOP_CONSTANTS, PHYSICS_CONSTANTS } from '../config/gameConfig';
+import { COOP_CONSTANTS, GAME_HEIGHT, PHYSICS_CONSTANTS } from '../config/gameConfig';
 import type { Player } from '../entities/Player';
 
 export interface CoopCameraResult {
@@ -7,7 +7,7 @@ export interface CoopCameraResult {
 }
 
 /**
- * İki oyuncuyu yumuşak lerp ile ekranda tutan dinamik kamera,
+ * Sabit zoom (1.0) ile ekran küçülmesi yapmayan yumuşak co-op kamera,
  * geride kalma koruması ve boşluğa düşme baloncuk kurtarma sistemi.
  */
 export class CoopCameraSystem {
@@ -15,7 +15,7 @@ export class CoopCameraSystem {
   private readonly worldWidth: number;
   private readonly worldHeight: number;
   private targetX = 0;
-  private targetY = 0;
+  private targetY = GAME_HEIGHT / 2;
 
   constructor(
     camera: Phaser.Cameras.Scene2D.Camera,
@@ -28,9 +28,10 @@ export class CoopCameraSystem {
     this.worldWidth = worldWidth;
     this.worldHeight = worldHeight;
     this.targetX = initialX;
-    this.targetY = initialY;
+    this.targetY = Phaser.Math.Clamp(initialY, 340, 380);
+    this.camera.setZoom(1);
     this.camera.setBounds(0, 0, worldWidth, worldHeight);
-    this.camera.centerOn(initialX, initialY);
+    this.camera.centerOn(this.targetX, this.targetY);
   }
 
   public update(dtMs: number, p1: Player, p2: Player): CoopCameraResult {
@@ -93,7 +94,7 @@ export class CoopCameraSystem {
       return { bothDowned: true };
     }
 
-    // Kamera orta nokta + dinamik zoom
+    // Sabit zoom = 1.0: ekran asla küçülmez, yumuşak yatay orta nokta takibi
     let sumX = 0;
     let sumY = 0;
     for (const p of active) {
@@ -101,26 +102,12 @@ export class CoopCameraSystem {
       sumY += p.y;
     }
     const desiredX = sumX / active.length;
-    const desiredY = Phaser.Math.Clamp(sumY / active.length - 40, 220, this.worldHeight - 220);
+    const desiredY = Phaser.Math.Clamp(sumY / active.length - 30, 340, 380);
 
     this.targetX = Phaser.Math.Linear(this.targetX, desiredX, COOP_CONSTANTS.cameraLerpX);
     this.targetY = Phaser.Math.Linear(this.targetY, desiredY, COOP_CONSTANTS.cameraLerpY);
+    this.camera.setZoom(1);
     this.camera.centerOn(this.targetX, this.targetY);
-
-    let desiredZoom: number = COOP_CONSTANTS.maxZoom;
-    if (active.length === 2) {
-      const dist = Phaser.Math.Distance.Between(active[0].x, active[0].y, active[1].x, active[1].y);
-      if (dist > COOP_CONSTANTS.zoomStartDistance) {
-        const t = Phaser.Math.Clamp(
-          (dist - COOP_CONSTANTS.zoomStartDistance) /
-            (COOP_CONSTANTS.zoomMaxDistance - COOP_CONSTANTS.zoomStartDistance),
-          0,
-          1,
-        );
-        desiredZoom = Phaser.Math.Linear(COOP_CONSTANTS.maxZoom, COOP_CONSTANTS.minZoom, t);
-      }
-    }
-    this.camera.setZoom(Phaser.Math.Linear(this.camera.zoom, desiredZoom, 0.05));
 
     return { bothDowned: false };
   }

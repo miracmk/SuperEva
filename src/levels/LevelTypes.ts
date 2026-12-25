@@ -41,17 +41,23 @@ export interface CoinDef {
   value?: number;
 }
 
+export interface BouncePadDef {
+  x: number;
+  y: number;
+  power?: number;
+}
+
 export interface EnemyDef {
   x: number;
   y: number;
   minX: number;
   maxX: number;
   speed: number;
-  variant?: 'goomba' | 'bat' | 'knight';
+  variant?: 'bug' | 'spirit' | 'cloud' | 'phantom';
 }
 
 export type GoalDef =
-  | { type: 'flag'; x: number; y: number }
+  | { type: 'portal'; x: number; y: number }
   | { type: 'princess'; x: number; y: number };
 
 export interface LevelData {
@@ -68,6 +74,7 @@ export interface LevelData {
   platforms: PlatformDef[];
   breakableBricks: BreakableBrickDef[];
   movingPlatforms: MovingPlatformDef[];
+  bouncePads: BouncePadDef[];
   coins: CoinDef[];
   enemies: EnemyDef[];
   goal: GoalDef;

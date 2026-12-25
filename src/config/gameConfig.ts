@@ -9,6 +9,11 @@ export const PHYSICS_CONSTANTS = {
   maxFallSpeed: 760,
   jumpCutMultiplier: 0.52,
   stompBounceVelocity: -410,
+  bouncePadVelocity: -760,
+  doubleJumpMiracMultiplier: 0.88,
+  doubleJumpElisMultiplier: 0.94,
+  highFiveCooldownMs: 6000,
+  highFiveRadius: 60,
   invulnerabilityMs: 1600,
   respawnInvulnerabilityMs: 1400,
   respawnDelayMs: 3000,
@@ -17,13 +22,11 @@ export const PHYSICS_CONSTANTS = {
 } as const;
 
 export const COOP_CONSTANTS = {
-  cameraLerpX: 0.08,
-  cameraLerpY: 0.08,
-  minZoom: 0.82,
+  cameraLerpX: 0.09,
+  cameraLerpY: 0.06,
+  minZoom: 1.0,
   maxZoom: 1.0,
-  zoomStartDistance: 420,
-  zoomMaxDistance: 840,
-  maxLagDistance: 640,
+  maxLagDistance: 540,
   pitMargin: 80,
 } as const;
 
@@ -32,6 +35,7 @@ export const SCORE_VALUES = {
   bonusStar: 250,
   brickBreak: 50,
   enemyStomp: 200,
+  highFiveBonus: 50,
   levelClearBonus: 500,
 } as const;
 

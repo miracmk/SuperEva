@@ -49,6 +49,12 @@ export const level3: LevelData = {
     { x: 2525, y: 470, width: 110, axis: 'x', range: 65, speed: 2.2, startOffset: 2.1 },
     { x: 3260, y: 460, width: 110, axis: 'y', range: 70, speed: 1.9, startOffset: 0.4 },
   ],
+  bouncePads: [
+    { x: 320, y: 568 },
+    { x: 910, y: 458 },
+    { x: 1510, y: 508 },
+    { x: 2380, y: 488 },
+  ],
   coins: [
     { x: 430, y: 465 },
     { x: 580, y: 475 },
@@ -75,12 +81,12 @@ export const level3: LevelData = {
     { x: 3550, y: 365 },
   ],
   enemies: [
-    { x: 610, y: 505, minX: 525, maxX: 695, speed: 80, variant: 'goomba' },
-    { x: 970, y: 445, minX: 885, maxX: 1055, speed: 90, variant: 'bat' },
-    { x: 1420, y: 495, minX: 1325, maxX: 1535, speed: 95, variant: 'goomba' },
-    { x: 1820, y: 415, minX: 1725, maxX: 1915, speed: 105, variant: 'bat' },
-    { x: 2300, y: 475, minX: 2205, maxX: 2395, speed: 100, variant: 'bat' },
-    { x: 2760, y: 415, minX: 2665, maxX: 2855, speed: 110, variant: 'goomba' },
+    { x: 610, y: 505, minX: 525, maxX: 695, speed: 80, variant: 'cloud' },
+    { x: 970, y: 445, minX: 885, maxX: 1055, speed: 90, variant: 'spirit' },
+    { x: 1420, y: 495, minX: 1325, maxX: 1535, speed: 95, variant: 'cloud' },
+    { x: 1820, y: 415, minX: 1725, maxX: 1915, speed: 105, variant: 'spirit' },
+    { x: 2300, y: 475, minX: 2205, maxX: 2395, speed: 100, variant: 'cloud' },
+    { x: 2760, y: 415, minX: 2665, maxX: 2855, speed: 110, variant: 'cloud' },
   ],
-  goal: { type: 'flag', x: 3620, y: 420 },
+  goal: { type: 'portal', x: 3620, y: 420 },
 };

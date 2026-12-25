@@ -49,6 +49,11 @@ export const level1: LevelData = {
   movingPlatforms: [
     { x: 2420, y: 545, width: 120, axis: 'x', range: 90, speed: 1.5, startOffset: 0 },
   ],
+  bouncePads: [
+    { x: 520, y: 588 },
+    { x: 1620, y: 588 },
+    { x: 2630, y: 568 },
+  ],
   coins: [
     { x: 300, y: 410 },
     { x: 340, y: 390 },
@@ -75,10 +80,10 @@ export const level1: LevelData = {
     { x: 2970, y: 525 },
   ],
   enemies: [
-    { x: 620, y: 575, minX: 460, maxX: 840, speed: 75, variant: 'goomba' },
-    { x: 1300, y: 575, minX: 1120, maxX: 1580, speed: 85, variant: 'goomba' },
-    { x: 2060, y: 555, minX: 1860, maxX: 2220, speed: 90, variant: 'goomba' },
-    { x: 2820, y: 555, minX: 2610, maxX: 2960, speed: 80, variant: 'goomba' },
+    { x: 620, y: 575, minX: 460, maxX: 840, speed: 75, variant: 'bug' },
+    { x: 1300, y: 575, minX: 1120, maxX: 1580, speed: 85, variant: 'bug' },
+    { x: 2060, y: 555, minX: 1860, maxX: 2220, speed: 90, variant: 'bug' },
+    { x: 2820, y: 555, minX: 2610, maxX: 2960, speed: 80, variant: 'bug' },
   ],
-  goal: { type: 'flag', x: 3040, y: 580 },
+  goal: { type: 'portal', x: 3040, y: 580 },
 };

@@ -60,61 +60,102 @@ export class AssetFactory {
     this.buildTileTexture(scene, 'tile_sky', '#ffffff', '#e0f2fe', '#bae6fd', '#7dd3fc');
     this.buildTileTexture(scene, 'tile_castle', '#64748b', '#475569', '#334155', '#1e293b');
 
-    // Kırılabilir tuğla
+    // Rün Kristal Bloğu (Mario tuğlası yerine özgün kırılabilir blok)
     const brick = createCanvas(40, 40);
     const bctx = get2d(brick);
-    bctx.fillStyle = '#c2410c';
+    const bgrad = bctx.createLinearGradient(0, 0, 40, 40);
+    bgrad.addColorStop(0, '#6366f1');
+    bgrad.addColorStop(0.5, '#8b5cf6');
+    bgrad.addColorStop(1, '#4c1d95');
+    bctx.fillStyle = bgrad;
     bctx.fillRect(0, 0, 40, 40);
-    bctx.fillStyle = '#ea580c';
-    bctx.fillRect(2, 2, 16, 15);
-    bctx.fillRect(22, 2, 16, 15);
-    bctx.fillRect(0, 21, 8, 17);
-    bctx.fillRect(12, 21, 16, 17);
-    bctx.fillRect(32, 21, 8, 17);
-    bctx.fillStyle = '#fed7aa';
-    bctx.fillRect(2, 2, 16, 2);
-    bctx.fillRect(22, 2, 16, 2);
-    bctx.fillRect(12, 21, 16, 2);
-    bctx.strokeStyle = '#7c2d12';
+    bctx.fillStyle = 'rgba(224,231,255,0.45)';
+    bctx.beginPath();
+    bctx.moveTo(4, 4);
+    bctx.lineTo(24, 4);
+    bctx.lineTo(12, 22);
+    bctx.lineTo(4, 16);
+    bctx.closePath();
+    bctx.fill();
+    bctx.strokeStyle = '#c4b5fd';
     bctx.lineWidth = 2;
-    bctx.strokeRect(1, 1, 38, 38);
+    bctx.strokeRect(2, 2, 36, 36);
+    bctx.strokeStyle = '#e0e7ff';
+    bctx.beginPath();
+    bctx.moveTo(20, 10);
+    bctx.lineTo(29, 20);
+    bctx.lineTo(20, 30);
+    bctx.lineTo(11, 20);
+    bctx.closePath();
+    bctx.stroke();
     addSingleCanvasTexture(scene, 'brick_breakable', brick);
 
-    // Gizli yıldızlı tuğla
+    // Yıldız Hazine Küpü (Mario '?' bloğu yerine)
     const starBrick = createCanvas(40, 40);
     const sbctx = get2d(starBrick);
-    sbctx.fillStyle = '#d97706';
+    const sgrad = sbctx.createLinearGradient(0, 0, 40, 40);
+    sgrad.addColorStop(0, '#f472b6');
+    sgrad.addColorStop(0.5, '#fbbf24');
+    sgrad.addColorStop(1, '#db2777');
+    sbctx.fillStyle = sgrad;
     sbctx.fillRect(0, 0, 40, 40);
-    sbctx.fillStyle = '#fbbf24';
-    sbctx.fillRect(3, 3, 34, 34);
-    sbctx.strokeStyle = '#92400e';
+    sbctx.fillStyle = '#312e81';
+    sbctx.fillRect(5, 5, 30, 30);
+    sbctx.strokeStyle = '#fde047';
     sbctx.lineWidth = 3;
-    sbctx.strokeRect(1.5, 1.5, 37, 37);
-    sbctx.fillStyle = '#78350f';
-    sbctx.font = 'bold 24px monospace';
-    sbctx.textAlign = 'center';
-    sbctx.textBaseline = 'middle';
-    sbctx.fillText('?', 20, 21);
-    sbctx.fillStyle = '#fef3c7';
-    sbctx.fillText('?', 19, 20);
+    sbctx.strokeRect(2, 2, 36, 36);
+    this.drawStar(sbctx, 20, 20, 5, 11, 5, '#fef08a', '#f59e0b');
     addSingleCanvasTexture(scene, 'brick_question', starBrick);
 
-    // Hareketli platform
+    // Enerji Uçan Platform (Sky-Hover Pad)
     const plat = createCanvas(120, 24);
     const pctx = get2d(plat);
     pctx.fillStyle = '#0f172a';
-    pctx.fillRect(0, 0, 120, 24);
-    pctx.fillStyle = '#f59e0b';
-    pctx.fillRect(2, 2, 116, 20);
-    pctx.fillStyle = '#fde68a';
-    pctx.fillRect(4, 3, 112, 6);
-    pctx.fillStyle = '#b45309';
-    for (let x = 10; x < 115; x += 22) {
+    pctx.fillRect(2, 2, 116, 18);
+    const pgrad = pctx.createLinearGradient(0, 0, 120, 0);
+    pgrad.addColorStop(0, '#06b6d4');
+    pgrad.addColorStop(0.5, '#38bdf8');
+    pgrad.addColorStop(1, '#06b6d4');
+    pctx.fillStyle = pgrad;
+    pctx.fillRect(4, 3, 112, 14);
+    pctx.fillStyle = '#e0f2fe';
+    pctx.fillRect(8, 4, 104, 4);
+    pctx.fillStyle = '#fde047';
+    for (let x = 18; x < 108; x += 28) {
       pctx.beginPath();
-      pctx.arc(x, 14, 3, 0, Math.PI * 2);
+      pctx.arc(x, 12, 3, 0, Math.PI * 2);
       pctx.fill();
     }
+    pctx.fillStyle = 'rgba(56, 189, 248, 0.7)';
+    pctx.fillRect(16, 18, 22, 5);
+    pctx.fillRect(82, 18, 22, 5);
     addSingleCanvasTexture(scene, 'moving_platform', plat);
+
+    // Sihirli Zıplama Pedi (Bounce Pad / Kristal Çiçek)
+    const pad = createCanvas(48, 24);
+    const bpCtx = get2d(pad);
+    bpCtx.fillStyle = '#312e81';
+    bpCtx.fillRect(4, 14, 40, 10);
+    bpCtx.fillStyle = '#a855f7';
+    bpCtx.fillRect(8, 12, 32, 6);
+    const topGrad = bpCtx.createLinearGradient(0, 2, 48, 12);
+    topGrad.addColorStop(0, '#ec4899');
+    topGrad.addColorStop(0.5, '#fde047');
+    topGrad.addColorStop(1, '#ec4899');
+    bpCtx.fillStyle = topGrad;
+    bpCtx.beginPath();
+    bpCtx.roundRect(2, 3, 44, 11, 6);
+    bpCtx.fill();
+    bpCtx.strokeStyle = '#ffffff';
+    bpCtx.lineWidth = 1.8;
+    bpCtx.stroke();
+    bpCtx.fillStyle = '#ffffff';
+    bpCtx.beginPath();
+    bpCtx.moveTo(18, 11);
+    bpCtx.lineTo(24, 5);
+    bpCtx.lineTo(30, 11);
+    bpCtx.stroke();
+    addSingleCanvasTexture(scene, 'bounce_pad', pad);
 
     // Yıldız / Altın
     const star = createCanvas(28, 28);
@@ -126,26 +167,37 @@ export class AssetFactory {
     sctx.fill();
     addSingleCanvasTexture(scene, 'star_coin', star);
 
-    // Bölüm sonu bayrağı
-    const flag = createCanvas(56, 150);
-    const fctx = get2d(flag);
-    fctx.fillStyle = '#1e293b';
-    fctx.fillRect(10, 12, 10, 138);
-    fctx.fillStyle = '#cbd5e1';
-    fctx.fillRect(12, 12, 6, 138);
-    fctx.fillStyle = '#facc15';
-    fctx.beginPath();
-    fctx.arc(15, 10, 8, 0, Math.PI * 2);
-    fctx.fill();
-    fctx.fillStyle = '#ef4444';
-    fctx.beginPath();
-    fctx.moveTo(18, 20);
-    fctx.lineTo(54, 38);
-    fctx.lineTo(18, 56);
-    fctx.closePath();
-    fctx.fill();
-    this.drawStar(fctx, 31, 38, 5, 8, 3.5, '#fef08a', '#991b1b');
-    addSingleCanvasTexture(scene, 'flag_pole', flag);
+    // Sihirli Yıldız Geçidi (Mario bayrağı yerine)
+    const portal = createCanvas(84, 144);
+    const poCtx = get2d(portal);
+    // Dış kemer
+    const archGrad = poCtx.createLinearGradient(0, 0, 84, 144);
+    archGrad.addColorStop(0, '#facc15');
+    archGrad.addColorStop(0.5, '#c084fc');
+    archGrad.addColorStop(1, '#38bdf8');
+    poCtx.fillStyle = archGrad;
+    poCtx.beginPath();
+    poCtx.roundRect(8, 16, 68, 126, [34, 34, 4, 4]);
+    poCtx.fill();
+    poCtx.strokeStyle = '#1e1b4b';
+    poCtx.lineWidth = 4;
+    poCtx.stroke();
+    // İç girdap
+    const vGrad = poCtx.createRadialGradient(42, 78, 6, 42, 78, 42);
+    vGrad.addColorStop(0, '#fef9c3');
+    vGrad.addColorStop(0.35, '#a855f7');
+    vGrad.addColorStop(0.75, '#1d4ed8');
+    vGrad.addColorStop(1, '#0f172a');
+    poCtx.fillStyle = vGrad;
+    poCtx.beginPath();
+    poCtx.roundRect(18, 28, 48, 110, [24, 24, 0, 0]);
+    poCtx.fill();
+    // Üst yıldız tacı ve girdap yıldızları
+    this.drawStar(poCtx, 42, 16, 5, 13, 6, '#fef08a', '#b45309');
+    this.drawStar(poCtx, 42, 76, 4, 14, 4, '#ffffff', '#c084fc');
+    this.drawStar(poCtx, 31, 52, 4, 6, 2, '#fde047', '#a855f7');
+    this.drawStar(poCtx, 54, 102, 4, 7, 2, '#e0f2fe', '#38bdf8');
+    addSingleCanvasTexture(scene, 'star_portal', portal);
 
     // Kafes parmaklıkları (Feleksan)
     const cage = createCanvas(84, 96);
@@ -193,11 +245,17 @@ export class AssetFactory {
 
     const brickPart = createCanvas(12, 12);
     const bpctx = get2d(brickPart);
-    bpctx.fillStyle = '#ea580c';
-    bpctx.fillRect(0, 0, 12, 12);
-    bpctx.strokeStyle = '#7c2d12';
-    bpctx.lineWidth = 2;
-    bpctx.strokeRect(1, 1, 10, 10);
+    bpctx.fillStyle = '#a78bfa';
+    bpctx.beginPath();
+    bpctx.moveTo(6, 1);
+    bpctx.lineTo(11, 6);
+    bpctx.lineTo(6, 11);
+    bpctx.lineTo(1, 6);
+    bpctx.closePath();
+    bpctx.fill();
+    bpctx.strokeStyle = '#312e81';
+    bpctx.lineWidth = 1.5;
+    bpctx.stroke();
     addSingleCanvasTexture(scene, 'particle_brick', brickPart);
 
     const confetti = createCanvas(12, 8);
@@ -281,73 +339,160 @@ export class AssetFactory {
   }
 
   private static buildEnemySheet(scene: Phaser.Scene): void {
-    const key = 'enemy_sheet';
-    if (scene.textures.exists(key)) {
-      return;
-    }
-    const canvas = createCanvas(ENEMY_FRAME_W * ENEMY_FRAMES, ENEMY_FRAME_H);
-    const ctx = get2d(canvas);
+    const variants: Array<'bug' | 'spirit' | 'cloud' | 'phantom'> = [
+      'bug',
+      'spirit',
+      'cloud',
+      'phantom',
+    ];
 
-    for (let f = 0; f < ENEMY_FRAMES; f += 1) {
-      const ox = f * ENEMY_FRAME_W;
-      ctx.save();
-      ctx.translate(ox, 0);
-
-      if (f === 2) {
-        // Ezilmiş kare
-        ctx.fillStyle = '#451a03';
-        ctx.fillRect(4, 24, 28, 10);
-        ctx.fillStyle = '#92400e';
-        ctx.fillRect(6, 20, 24, 10);
-        ctx.fillStyle = '#fde68a';
-        ctx.fillRect(10, 23, 5, 3);
-        ctx.fillRect(21, 23, 5, 3);
-      } else {
-        const footShift = f === 0 ? -2 : 2;
-        // Ayaklar
-        ctx.fillStyle = '#1c1917';
-        ctx.fillRect(7 + footShift, 29, 9, 6);
-        ctx.fillRect(20 - footShift, 29, 9, 6);
-        // Gövde
-        ctx.fillStyle = '#78350f';
-        ctx.beginPath();
-        ctx.ellipse(18, 22, 13, 10, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#451a03';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        // Şapka
-        ctx.fillStyle = '#b45309';
-        ctx.beginPath();
-        ctx.moveTo(4, 18);
-        ctx.quadraticCurveTo(18, 0, 32, 18);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        // Gözler
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(11, 16, 5, 6);
-        ctx.fillRect(20, 16, 5, 6);
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(13 + (f === 0 ? 0 : 1), 18, 2, 3);
-        ctx.fillRect(21 + (f === 0 ? 0 : 1), 18, 2, 3);
-        // Kaşlar
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(10, 14);
-        ctx.lineTo(16, 17);
-        ctx.moveTo(26, 14);
-        ctx.lineTo(20, 17);
-        ctx.stroke();
+    for (const variant of variants) {
+      const key = `enemy_${variant}`;
+      if (scene.textures.exists(key)) {
+        continue;
       }
-      ctx.restore();
-    }
+      const canvas = createCanvas(ENEMY_FRAME_W * ENEMY_FRAMES, ENEMY_FRAME_H);
+      const ctx = get2d(canvas);
 
-    const texture = scene.textures.addCanvas(key, canvas);
-    if (texture) {
-      for (let i = 0; i < ENEMY_FRAMES; i += 1) {
-        texture.add(i, 0, i * ENEMY_FRAME_W, 0, ENEMY_FRAME_W, ENEMY_FRAME_H);
+      for (let f = 0; f < ENEMY_FRAMES; f += 1) {
+        const ox = f * ENEMY_FRAME_W;
+        ctx.save();
+        ctx.translate(ox, 0);
+
+        if (f === 2) {
+          // Ezilme / yıldız patlama karesi
+          ctx.fillStyle =
+            variant === 'bug'
+              ? '#0d9488'
+              : variant === 'spirit'
+                ? '#06b6d4'
+                : variant === 'cloud'
+                  ? '#6366f1'
+                  : '#9333ea';
+          ctx.beginPath();
+          ctx.ellipse(18, 26, 14, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(11, 24, 5, 2.5);
+          ctx.fillRect(20, 24, 5, 2.5);
+        } else if (variant === 'bug') {
+          const shift = f === 0 ? -2 : 2;
+          ctx.fillStyle = '#1e1b4b';
+          ctx.fillRect(8 + shift, 28, 7, 5);
+          ctx.fillRect(21 - shift, 28, 7, 5);
+          ctx.fillStyle = '#0d9488';
+          ctx.strokeStyle = '#134e4a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(18, 20, 13, 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Boynuzlar & benekler
+          ctx.strokeStyle = '#c084fc';
+          ctx.beginPath();
+          ctx.moveTo(12, 11);
+          ctx.lineTo(8, 5);
+          ctx.moveTo(24, 11);
+          ctx.lineTo(28, 5);
+          ctx.stroke();
+          ctx.fillStyle = '#5eead4';
+          ctx.beginPath();
+          ctx.arc(11, 16, 2.6, 0, Math.PI * 2);
+          ctx.arc(25, 16, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(14, 21, 3.2, 0, Math.PI * 2);
+          ctx.arc(22, 21, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(13, 20, 2, 2.5);
+          ctx.fillRect(21, 20, 2, 2.5);
+        } else if (variant === 'spirit') {
+          const bob = f === 0 ? -1 : 1;
+          ctx.fillStyle = '#22d3ee';
+          ctx.strokeStyle = '#0e7490';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(18, 4 + bob);
+          ctx.lineTo(31, 18 + bob);
+          ctx.lineTo(25, 31 + bob);
+          ctx.lineTo(11, 31 + bob);
+          ctx.lineTo(5, 18 + bob);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#cffafe';
+          ctx.beginPath();
+          ctx.moveTo(18, 8 + bob);
+          ctx.lineTo(24, 17 + bob);
+          ctx.lineTo(18, 15 + bob);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(12, 18 + bob, 4, 5);
+          ctx.fillRect(20, 18 + bob, 4, 5);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(13, 19 + bob, 1.5, 1.5);
+          ctx.fillRect(21, 19 + bob, 1.5, 1.5);
+        } else if (variant === 'cloud') {
+          const shift = f === 0 ? -1 : 1;
+          ctx.fillStyle = '#4f46e5';
+          ctx.strokeStyle = '#1e1b4b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(11, 20, 8, 0, Math.PI * 2);
+          ctx.arc(18, 14, 9, 0, Math.PI * 2);
+          ctx.arc(25, 20, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Küçük şimşek
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(18 + shift, 26);
+          ctx.lineTo(14 + shift, 31);
+          ctx.lineTo(19 + shift, 31);
+          ctx.lineTo(16 + shift, 35);
+          ctx.lineTo(23 + shift, 29);
+          ctx.lineTo(18 + shift, 29);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(12, 17, 4, 3);
+          ctx.fillRect(20, 17, 4, 3);
+        } else {
+          // phantom — şato hayalet muhafızı
+          const sway = f === 0 ? -1 : 1;
+          ctx.fillStyle = '#6b21a8';
+          ctx.strokeStyle = '#1e1b4b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(8, 30);
+          ctx.lineTo(8, 17);
+          ctx.arc(18, 16, 10, Math.PI, 0);
+          ctx.lineTo(28, 30);
+          ctx.lineTo(24 + sway, 26);
+          ctx.lineTo(18, 31);
+          ctx.lineTo(12 - sway, 26);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Gözler
+          ctx.fillStyle = '#fb923c';
+          ctx.fillRect(12, 16, 4, 4);
+          ctx.fillRect(20, 16, 4, 4);
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(13, 17, 2, 2);
+          ctx.fillRect(21, 17, 2, 2);
+        }
+        ctx.restore();
+      }
+
+      const texture = scene.textures.addCanvas(key, canvas);
+      if (texture) {
+        for (let i = 0; i < ENEMY_FRAMES; i += 1) {
+          texture.add(i, 0, i * ENEMY_FRAME_W, 0, ENEMY_FRAME_W, ENEMY_FRAME_H);
+        }
       }
     }
   }
@@ -661,24 +806,27 @@ export class AssetFactory {
       }
     }
 
-    if (!scene.anims.exists('enemy_walk')) {
-      scene.anims.create({
-        key: 'enemy_walk',
-        frames: [
-          { key: 'enemy_sheet', frame: 0 },
-          { key: 'enemy_sheet', frame: 1 },
-        ],
-        frameRate: 6,
-        repeat: -1,
-      });
-    }
-    if (!scene.anims.exists('enemy_squished')) {
-      scene.anims.create({
-        key: 'enemy_squished',
-        frames: [{ key: 'enemy_sheet', frame: 2 }],
-        frameRate: 1,
-        repeat: 0,
-      });
+    for (const variant of ['bug', 'spirit', 'cloud', 'phantom'] as const) {
+      const key = `enemy_${variant}`;
+      if (!scene.anims.exists(`${key}_walk`)) {
+        scene.anims.create({
+          key: `${key}_walk`,
+          frames: [
+            { key, frame: 0 },
+            { key, frame: 1 },
+          ],
+          frameRate: 6,
+          repeat: -1,
+        });
+      }
+      if (!scene.anims.exists(`${key}_squished`)) {
+        scene.anims.create({
+          key: `${key}_squished`,
+          frames: [{ key, frame: 2 }],
+          frameRate: 1,
+          repeat: 0,
+        });
+      }
     }
   }
 }
