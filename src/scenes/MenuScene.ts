@@ -58,24 +58,24 @@ export class MenuScene extends Phaser.Scene {
 
     // Oyuncu kartları
     this.drawPlayerCard(
-      cx - 260,
+      cx - 285,
       340,
       CHARACTER_CONFIGS.mirac.sheetKey,
       'mirac_walk',
       'Miraç',
       '1. Oyuncu',
-      '← / →  Hareket\n↑ / Space  Çift Zıplama',
+      '← / → Hareket\n↑ / Space Çift Zıplama',
       0x1d4ed8,
     );
 
     this.drawPlayerCard(
-      cx + 260,
+      cx + 285,
       340,
       CHARACTER_CONFIGS.elis_eva.sheetKey,
       'elis_eva_walk',
       'Elis Eva',
       '2. Oyuncu (Çocuk Dostu)',
-      'A / D  Hareket\nW  Çift Yıldız Zıplama',
+      'A / D Hareket\nW Çift Yıldız Zıplama',
       0xbe185d,
     );
 
@@ -164,15 +164,15 @@ export class MenuScene extends Phaser.Scene {
     accentHex: number,
   ): void {
     this.add
-      .rectangle(x, y, 280, 188, 0x0f172a, 0.78)
+      .rectangle(x, y, 336, 194, 0x0f172a, 0.8)
       .setStrokeStyle(4, accentHex)
       .setOrigin(0.5);
 
-    const sprite = this.add.sprite(x - 82, y - 6, sheetKey, 0).setScale(1.65);
+    const sprite = this.add.sprite(x - 108, y - 4, sheetKey, 0).setScale(1.65);
     sprite.play(animKey);
 
     this.add
-      .text(x + 36, y - 56, title, {
+      .text(x + 42, y - 54, title, {
         fontSize: '26px',
         fontStyle: 'bold',
         color: '#ffffff',
@@ -180,7 +180,7 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(x + 36, y - 28, role, {
+      .text(x + 42, y - 26, role, {
         fontSize: '13px',
         fontStyle: 'bold',
         color: '#fde047',
@@ -188,11 +188,11 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(x + 36, y + 26, controls, {
-        fontSize: '15px',
+      .text(x + 42, y + 28, controls, {
+        fontSize: '14px',
         color: '#e2e8f0',
         align: 'center',
-        lineSpacing: 8,
+        lineSpacing: 9,
       })
       .setOrigin(0.5);
   }

@@ -497,13 +497,16 @@ export class GameScene extends Phaser.Scene {
         p.launchFromBouncePad(power);
         audioSystem.playBouncePad();
         this.spawnSparkles(pad.x, pad.y - 8, 10);
+        this.tweens.killTweensOf(pad);
+        pad.setScale(1, 1);
         this.tweens.add({
           targets: pad,
-          scaleY: 0.55,
-          scaleX: 1.25,
-          duration: 110,
+          scaleY: 0.6,
+          scaleX: 1.2,
+          duration: 100,
           yoyo: true,
           ease: 'Quad.easeOut',
+          onComplete: () => pad.setScale(1, 1),
         });
       });
 
