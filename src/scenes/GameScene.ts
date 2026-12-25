@@ -55,6 +55,7 @@ export class GameScene extends Phaser.Scene {
   private solidPlatforms!: Phaser.Physics.Arcade.StaticGroup;
   private breakableBricks!: Phaser.Physics.Arcade.StaticGroup;
   private bouncePads!: Phaser.Physics.Arcade.StaticGroup;
+  private speedRings!: Phaser.Physics.Arcade.Group;
   private movingPlatforms: MovingPlatformRuntime[] = [];
   private coins!: Phaser.Physics.Arcade.Group;
   private enemies: Enemy[] = [];
@@ -95,6 +96,7 @@ export class GameScene extends Phaser.Scene {
     this.buildPlatforms();
     this.buildBreakableBricks();
     this.buildBouncePads();
+    this.buildSpeedRings();
     this.buildMovingPlatforms();
     this.buildCoins();
     this.buildEnemies();
@@ -130,97 +132,201 @@ export class GameScene extends Phaser.Scene {
     const bottomColor = Phaser.Display.Color.HexStringToColor(theme.skyBottom).color;
     const hillColor = Phaser.Display.Color.HexStringToColor(theme.hillColor).color;
 
-    const sky = this.add.graphics().setScrollFactor(0).setDepth(-10);
+    // Geniş gökyüzü gradyanı (kenarlarda siyah boşluk asla görünmesin)
+    const sky = this.add.graphics().setScrollFactor(0).setDepth(-12);
     sky.fillGradientStyle(topColor, topColor, bottomColor, bottomColor, 1);
-    sky.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    sky.fillRect(-120, -120, GAME_WIDTH + 240, GAME_HEIGHT + 240);
 
-    // Paralaks arka tepeler / sütunlar / bulutlar
-    const deco = this.add.graphics().setScrollFactor(0.25).setDepth(-5);
-    deco.fillStyle(hillColor, theme.id === 'sky' ? 0.8 : 0.45);
+    const farLayer = this.add.graphics().setScrollFactor(0.14).setDepth(-8);
+    const nearLayer = this.add.graphics().setScrollFactor(0.28).setDepth(-6);
+    const maxParallaxX = Math.ceil(this.levelData.worldWidth * 0.45) + 600;
 
     if (theme.id === 'meadow') {
-      for (let x = -80; x < this.levelData.worldWidth * 0.5; x += 260) {
-        deco.fillCircle(x, GAME_HEIGHT - 80, 140);
+      // Sıcak güneş ve yumuşak bulutlar
+      const sun = this.add.graphics().setScrollFactor(0.05).setDepth(-10);
+      sun.fillStyle(0xfef08a, 0.25);
+      sun.fillCircle(1040, 145, 92);
+      sun.fillStyle(0xfde047, 0.92);
+      sun.fillCircle(1040, 145, 48);
+
+      const clouds = this.add.graphics().setScrollFactor(0.18).setDepth(-9);
+      for (let x = 90; x < maxParallaxX; x += 290) {
+        const y = 115 + ((x * 13) % 85);
+        clouds.fillStyle(0xffffff, 0.88);
+        clouds.fillRoundedRect(x, y, 118, 34, 17);
+        clouds.fillCircle(x + 36, y, 24);
+        clouds.fillCircle(x + 70, y - 6, 30);
       }
-      deco.fillStyle(0xffffff, 0.72);
-      for (let x = 120; x < this.levelData.worldWidth * 0.5; x += 310) {
-        const y = 110 + (x % 90);
-        deco.fillCircle(x, y, 28);
-        deco.fillCircle(x + 26, y - 10, 34);
-        deco.fillCircle(x + 56, y, 26);
-      }
-      // Parlayan çiçek noktaları
-      const flowerColors = [0xf472b6, 0xfacc15, 0xa78bfa, 0x38bdf8];
-      for (let x = 60; x < this.levelData.worldWidth; x += 145) {
-        const fcol = flowerColors[x % flowerColors.length];
-        this.add.circle(x, GAME_HEIGHT - 125, 4, fcol, 0.85).setScrollFactor(0.45).setDepth(-3);
+
+      // İki yumuşak sürekli tepe katmanı (üst üste binen çemberler yok!)
+      this.drawRollingHill(farLayer, maxParallaxX, 495, 58, 0.0045, 0x38bdf8, 0.35, 0);
+      this.drawRollingHill(farLayer, maxParallaxX, 520, 48, 0.0052, 0x4ade80, 0.72, 1.4);
+      this.drawRollingHill(nearLayer, maxParallaxX, 565, 34, 0.0075, hillColor, 0.92, 0.8);
+
+      // Uzak ağaç siluetleri
+      for (let x = 110; x < maxParallaxX; x += 220) {
+        const baseY = 565 + Math.sin(x * 0.0075 + 0.8) * 34;
+        nearLayer.fillStyle(0x78350f, 0.9);
+        nearLayer.fillRect(x - 5, baseY - 26, 10, 30);
+        nearLayer.fillStyle(0x15803d, 0.95);
+        nearLayer.fillCircle(x, baseY - 38, 22);
+        nearLayer.fillStyle(0x4ade80, 0.65);
+        nearLayer.fillCircle(x - 6, baseY - 44, 10);
       }
     } else if (theme.id === 'cave') {
-      for (let x = 60; x < this.levelData.worldWidth * 0.5; x += 180) {
-        deco.fillTriangle(x - 24, 0, x + 24, 0, x, 90 + (x % 50));
-        deco.fillRect(x - 14, 240, 28, GAME_HEIGHT);
-      }
-      // Parlayan mağara kristalleri
-      for (let x = 120; x < this.levelData.worldWidth * 0.5; x += 210) {
-        const crystal = this.add.graphics().setScrollFactor(0.35).setDepth(-4);
-        crystal.fillStyle(x % 2 === 0 ? 0x22d3ee : 0xc084fc, 0.55);
-        crystal.fillTriangle(x - 12, GAME_HEIGHT - 120, x + 12, GAME_HEIGHT - 120, x, GAME_HEIGHT - 195);
+      // Mağara kemerleri ve parlayan sarkıtlar
+      this.drawRollingHill(farLayer, maxParallaxX, 470, 62, 0.006, 0x1e293b, 0.85, 0.4);
+      this.drawRollingHill(nearLayer, maxParallaxX, 540, 42, 0.0085, 0x334155, 0.95, 1.9);
+      for (let x = 80; x < maxParallaxX; x += 190) {
+        nearLayer.fillStyle(0x0f172a, 0.8);
+        nearLayer.fillTriangle(x - 28, 0, x + 28, 0, x, 95 + (x % 60));
+        const glowColor = x % 2 === 0 ? 0x22d3ee : 0xc084fc;
+        nearLayer.fillStyle(glowColor, 0.65);
+        nearLayer.fillTriangle(x - 10, 560, x + 10, 560, x, 485 - (x % 40));
+        const gem = this.add.circle(x, 495 - (x % 40), 10, glowColor, 0.25).setScrollFactor(0.28).setDepth(-5);
+        this.tweens.add({ targets: gem, alpha: { from: 0.15, to: 0.45 }, duration: 1100 + (x % 400), yoyo: true, repeat: -1 });
       }
     } else if (theme.id === 'sky') {
-      // Gökkuşağı kemeri
-      const rainbow = this.add.graphics().setScrollFactor(0).setDepth(-8);
+      // Pastel gökkuşağı
+      const rainbow = this.add.graphics().setScrollFactor(0).setDepth(-10);
       const bands = [0xf472b6, 0xfb923c, 0xfacc15, 0x4ade80, 0x38bdf8, 0xc084fc];
       bands.forEach((col, i) => {
-        rainbow.lineStyle(12, col, 0.22);
+        rainbow.lineStyle(14, col, 0.22);
         rainbow.beginPath();
-        rainbow.arc(GAME_WIDTH / 2, GAME_HEIGHT + 40, 520 - i * 14, Math.PI, Math.PI * 2);
+        rainbow.arc(GAME_WIDTH / 2, GAME_HEIGHT + 70, 560 - i * 16, Math.PI, Math.PI * 2);
         rainbow.strokePath();
       });
-      for (let x = 40; x < this.levelData.worldWidth * 0.5; x += 220) {
-        const y = 130 + ((x * 7) % 280);
-        deco.fillCircle(x, y, 36);
-        deco.fillCircle(x + 34, y - 12, 42);
-        deco.fillCircle(x + 68, y, 32);
+      // Yumuşak bulut denizleri
+      this.drawRollingHill(farLayer, maxParallaxX, 550, 32, 0.008, 0xe0f2fe, 0.78, 0.2);
+      this.drawRollingHill(nearLayer, maxParallaxX, 610, 26, 0.011, 0xffffff, 0.9, 1.3);
+      for (let x = 140; x < maxParallaxX; x += 340) {
+        const y = 155 + ((x * 7) % 180);
+        farLayer.fillStyle(x % 2 === 0 ? 0xf472b6 : 0xfacc15, 0.75);
+        farLayer.fillCircle(x, y, 24);
+        farLayer.fillStyle(0x78350f, 0.85);
+        farLayer.fillRect(x - 6, y + 28, 12, 10);
+        farLayer.lineStyle(1.5, 0x475569, 0.7);
+        farLayer.lineBetween(x - 8, y + 18, x - 4, y + 28);
+        farLayer.lineBetween(x + 8, y + 18, x + 4, y + 28);
       }
     } else {
-      // Şato sütunları, mor meşale ışıkları ve alt lav parıltısı
-      for (let x = 40; x < this.levelData.worldWidth * 0.5; x += 200) {
-        deco.fillRect(x, 120, 48, GAME_HEIGHT - 120);
-        deco.fillRect(x - 8, 120, 64, 22);
-        const torch = this.add.circle(x + 24, 240, 14, 0xc084fc, 0.5).setScrollFactor(0.25).setDepth(-4);
+      // Ay ışığı + şato sütunları + titreşen mor meşaleler + lav ışıltısı
+      const moon = this.add.graphics().setScrollFactor(0.05).setDepth(-10);
+      moon.fillStyle(0xfef08a, 0.2);
+      moon.fillCircle(980, 150, 74);
+      moon.fillStyle(0xfef9c3, 0.9);
+      moon.fillCircle(980, 150, 38);
+
+      this.drawRollingHill(farLayer, maxParallaxX, 510, 44, 0.006, 0x1e1b4b, 0.88, 0.7);
+      for (let x = 60; x < maxParallaxX; x += 210) {
+        nearLayer.fillStyle(0x1f2937, 0.92);
+        nearLayer.fillRect(x, 120, 52, GAME_HEIGHT - 120);
+        nearLayer.fillRect(x - 10, 114, 72, 22);
+        // Vitray pencere kemeri
+        nearLayer.fillStyle(0x7c3aed, 0.35);
+        nearLayer.fillRoundedRect(x + 14, 175, 24, 58, { tl: 12, tr: 12, bl: 0, br: 0 });
+        const torch = this.add.circle(x + 26, 265, 16, 0xc084fc, 0.55).setScrollFactor(0.28).setDepth(-4);
         this.tweens.add({
           targets: torch,
-          alpha: { from: 0.25, to: 0.65 },
-          scale: { from: 0.9, to: 1.25 },
+          alpha: { from: 0.25, to: 0.7 },
+          scale: { from: 0.88, to: 1.25 },
           duration: 600 + (x % 300),
           yoyo: true,
           repeat: -1,
         });
       }
       const lava = this.add.graphics().setScrollFactor(0).setDepth(-4);
-      lava.fillGradientStyle(0xef4444, 0xef4444, 0x991b1b, 0x991b1b, 0.45);
-      lava.fillRect(0, GAME_HEIGHT - 48, GAME_WIDTH, 48);
+      lava.fillGradientStyle(0xef4444, 0xef4444, 0x7f1d1d, 0x7f1d1d, 0.55);
+      lava.fillRect(-120, GAME_HEIGHT - 54, GAME_WIDTH + 240, 120);
     }
+  }
+
+  private drawRollingHill(
+    g: Phaser.GameObjects.Graphics,
+    maxX: number,
+    baseY: number,
+    amplitude: number,
+    freq: number,
+    color: number,
+    alpha: number,
+    phase: number,
+  ): void {
+    g.fillStyle(color, alpha);
+    g.beginPath();
+    g.moveTo(-200, GAME_HEIGHT + 120);
+    for (let x = -200; x <= maxX; x += 28) {
+      const y = baseY + Math.sin(x * freq + phase) * amplitude + Math.cos(x * freq * 0.45) * (amplitude * 0.35);
+      g.lineTo(x, y);
+    }
+    g.lineTo(maxX, GAME_HEIGHT + 120);
+    g.closePath();
+    g.fillPath();
   }
 
   private buildPlatforms(): void {
     this.solidPlatforms = this.physics.add.staticGroup();
-    const tileKey = `tile_${this.levelData.theme.id}`;
+    const theme = this.levelData.theme;
+    const bodyColor = Phaser.Display.Color.HexStringToColor(theme.groundBody).color;
+    const topColor = Phaser.Display.Color.HexStringToColor(theme.groundTop).color;
+    const bodyDark = Phaser.Display.Color.IntegerToColor(bodyColor).darken(22).color;
+    const topLight = Phaser.Display.Color.IntegerToColor(topColor).brighten(24).color;
 
     for (const p of this.levelData.platforms) {
-      const visual = this.add.tileSprite(p.x, p.y, p.width, p.height, tileKey).setOrigin(0, 0).setDepth(2);
-      const border = this.add
-        .rectangle(p.x, p.y, p.width, p.height)
-        .setOrigin(0, 0)
-        .setStrokeStyle(2, 0x0f172a, 0.35)
-        .setDepth(2);
-      border.setFillStyle(0x000000, 0);
+      const g = this.add.graphics().setDepth(2);
+      const radius = p.style === 'ledge' ? 10 : 6;
 
-      this.physics.add.existing(visual, true);
-      const body = visual.body as Phaser.Physics.Arcade.StaticBody;
-      body.setSize(p.width, p.height);
-      body.updateFromGameObject();
-      this.solidPlatforms.add(visual);
+      // Ana gövde: tek temiz katman (asla tekrarlayan çimen şeridi yok!)
+      g.fillStyle(bodyColor, 1);
+      g.fillRoundedRect(p.x, p.y, p.width, p.height, { tl: radius, tr: radius, bl: p.style === 'ledge' ? radius : 0, br: p.style === 'ledge' ? radius : 0 });
+
+      // Alt gölge bandı
+      if (p.height > 48) {
+        g.fillStyle(bodyDark, 0.55);
+        g.fillRect(p.x + 2, p.y + 38, p.width - 4, p.height - 40);
+      }
+
+      // İç dekoratif taş / toprak dokusu
+      g.fillStyle(bodyDark, 0.42);
+      for (let sx = p.x + 18; sx < p.x + p.width - 20; sx += 54) {
+        for (let sy = p.y + 30; sy < p.y + p.height - 14; sy += 34) {
+          const offset = ((sy * 3) % 20) - 10;
+          g.fillRoundedRect(sx + offset, sy, 18, 9, 4);
+        }
+      }
+
+      // Üst çimen / buz / taş kabuğu — YALNIZCA en üst kenarda!
+      const crustH = p.style === 'ledge' ? 13 : 17;
+      g.fillStyle(topColor, 1);
+      g.fillRoundedRect(p.x, p.y, p.width, crustH, { tl: radius, tr: radius, bl: 4, br: 4 });
+      g.fillStyle(topLight, 0.85);
+      g.fillRoundedRect(p.x + 3, p.y + 2, p.width - 6, 5, 3);
+
+      // Çayırda sarkan yumuşak çimen tutamları
+      if (theme.id === 'meadow') {
+        g.fillStyle(topColor, 1);
+        for (let tx = p.x + 12; tx < p.x + p.width - 14; tx += 28) {
+          g.fillTriangle(tx - 6, p.y + crustH - 2, tx + 6, p.y + crustH - 2, tx, p.y + crustH + 7);
+        }
+      } else if (theme.id === 'sky') {
+        g.fillStyle(0xffffff, 0.96);
+        for (let cx = p.x + 18; cx < p.x + p.width - 18; cx += 34) {
+          g.fillCircle(cx, p.y + 8, 12);
+        }
+      } else if (theme.id === 'castle') {
+        g.fillStyle(0x94a3b8, 0.5);
+        for (let bx = p.x + 10; bx < p.x + p.width - 18; bx += 36) {
+          g.fillRect(bx, p.y + 3, 20, 6);
+        }
+      }
+
+      // İnce çerçeve
+      g.lineStyle(2.5, 0x0f172a, 0.72);
+      g.strokeRoundedRect(p.x, p.y, p.width, p.height, { tl: radius, tr: radius, bl: p.style === 'ledge' ? radius : 0, br: p.style === 'ledge' ? radius : 0 });
+
+      // Fizik çarpışma alanı (görünmez static rect)
+      const collider = this.add.rectangle(p.x + p.width / 2, p.y + p.height / 2, p.width, p.height, 0x000000, 0);
+      this.physics.add.existing(collider, true);
+      this.solidPlatforms.add(collider);
     }
   }
 
@@ -242,6 +348,23 @@ export class GameScene extends Phaser.Scene {
       pad.setDepth(4);
       pad.setData('power', bp.power ?? PHYSICS_CONSTANTS.bouncePadVelocity);
       pad.refreshBody();
+    }
+  }
+
+  private buildSpeedRings(): void {
+    this.speedRings = this.physics.add.group({ allowGravity: false, immovable: true });
+    for (const sr of this.levelData.speedRings) {
+      const ring = this.speedRings.create(sr.x, sr.y, 'speed_ring') as Phaser.Physics.Arcade.Sprite;
+      ring.setDepth(5);
+      ring.setData('ready', true);
+      this.tweens.add({
+        targets: ring,
+        scale: { from: 0.94, to: 1.09 },
+        duration: 750,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
     }
   }
 
@@ -382,6 +505,47 @@ export class GameScene extends Phaser.Scene {
           yoyo: true,
           ease: 'Quad.easeOut',
         });
+      });
+
+      this.physics.add.overlap(player, this.speedRings, (_pObj, rObj) => {
+        const p = _pObj as Player;
+        const ring = rObj as Phaser.Physics.Arcade.Sprite;
+        if (p.isDowned || !ring.getData('ready')) return;
+        ring.setData('ready', false);
+        p.activateSpeedBoost(PHYSICS_CONSTANTS.speedBoostDurationMs);
+        this.score += SCORE_VALUES.speedRingBonus;
+        this.spawnSparkles(ring.x, ring.y, 16);
+        const pop = this.add
+          .text(ring.x, ring.y - 28, `Hız Halkası! +${SCORE_VALUES.speedRingBonus}`, {
+            fontSize: '18px',
+            fontStyle: 'bold',
+            color: '#7dd3fc',
+            stroke: '#0f172a',
+            strokeThickness: 4,
+          })
+          .setOrigin(0.5)
+          .setDepth(25);
+        this.tweens.add({
+          targets: pop,
+          y: ring.y - 68,
+          alpha: 0,
+          duration: 850,
+          onComplete: () => pop.destroy(),
+        });
+        this.tweens.add({
+          targets: ring,
+          alpha: 0.28,
+          duration: 200,
+          yoyo: true,
+          repeat: 1,
+        });
+        this.time.delayedCall(2600, () => {
+          if (ring.active) {
+            ring.setAlpha(1);
+            ring.setData('ready', true);
+          }
+        });
+        this.emitHud(true);
       });
 
       if (this.goalPortal) {

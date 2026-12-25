@@ -131,31 +131,70 @@ export class AssetFactory {
     pctx.fillRect(82, 18, 22, 5);
     addSingleCanvasTexture(scene, 'moving_platform', plat);
 
-    // Sihirli Zıplama Pedi (Bounce Pad / Kristal Çiçek)
-    const pad = createCanvas(48, 24);
+    // Sihirli Zıplama Pedi (Bounce Pad / Parlayan Kristal Yay)
+    const pad = createCanvas(56, 28);
     const bpCtx = get2d(pad);
-    bpCtx.fillStyle = '#312e81';
-    bpCtx.fillRect(4, 14, 40, 10);
-    bpCtx.fillStyle = '#a855f7';
-    bpCtx.fillRect(8, 12, 32, 6);
-    const topGrad = bpCtx.createLinearGradient(0, 2, 48, 12);
+    bpCtx.fillStyle = '#1e1b4b';
+    bpCtx.beginPath();
+    bpCtx.roundRect(4, 16, 48, 12, 4);
+    bpCtx.fill();
+    // Yay halkaları
+    bpCtx.strokeStyle = '#c084fc';
+    bpCtx.lineWidth = 3;
+    bpCtx.beginPath();
+    bpCtx.moveTo(14, 17);
+    bpCtx.lineTo(22, 12);
+    bpCtx.lineTo(34, 17);
+    bpCtx.lineTo(42, 12);
+    bpCtx.stroke();
+    const topGrad = bpCtx.createLinearGradient(0, 2, 56, 14);
     topGrad.addColorStop(0, '#ec4899');
     topGrad.addColorStop(0.5, '#fde047');
-    topGrad.addColorStop(1, '#ec4899');
+    topGrad.addColorStop(1, '#f43f5e');
     bpCtx.fillStyle = topGrad;
     bpCtx.beginPath();
-    bpCtx.roundRect(2, 3, 44, 11, 6);
+    bpCtx.roundRect(2, 2, 52, 12, 6);
     bpCtx.fill();
     bpCtx.strokeStyle = '#ffffff';
-    bpCtx.lineWidth = 1.8;
+    bpCtx.lineWidth = 2;
     bpCtx.stroke();
-    bpCtx.fillStyle = '#ffffff';
+    bpCtx.strokeStyle = '#1e1b4b';
+    bpCtx.lineWidth = 2.4;
     bpCtx.beginPath();
-    bpCtx.moveTo(18, 11);
-    bpCtx.lineTo(24, 5);
-    bpCtx.lineTo(30, 11);
+    bpCtx.moveTo(21, 10);
+    bpCtx.lineTo(28, 4.5);
+    bpCtx.lineTo(35, 10);
     bpCtx.stroke();
     addSingleCanvasTexture(scene, 'bounce_pad', pad);
+
+    // Hız Halkası (Speed Boost Ring)
+    const ring = createCanvas(56, 56);
+    const rCtx = get2d(ring);
+    const halo = rCtx.createRadialGradient(28, 28, 12, 28, 28, 27);
+    halo.addColorStop(0, 'rgba(56, 189, 248, 0.05)');
+    halo.addColorStop(0.7, 'rgba(56, 189, 248, 0.35)');
+    halo.addColorStop(1, 'rgba(250, 204, 21, 0)');
+    rCtx.fillStyle = halo;
+    rCtx.beginPath();
+    rCtx.arc(28, 28, 27, 0, Math.PI * 2);
+    rCtx.fill();
+    const ringGrad = rCtx.createLinearGradient(6, 6, 50, 50);
+    ringGrad.addColorStop(0, '#fef08a');
+    ringGrad.addColorStop(0.5, '#38bdf8');
+    ringGrad.addColorStop(1, '#f472b6');
+    rCtx.strokeStyle = ringGrad;
+    rCtx.lineWidth = 6;
+    rCtx.beginPath();
+    rCtx.arc(28, 28, 19, 0, Math.PI * 2);
+    rCtx.stroke();
+    rCtx.strokeStyle = '#ffffff';
+    rCtx.lineWidth = 1.6;
+    rCtx.beginPath();
+    rCtx.arc(28, 28, 19, 0, Math.PI * 2);
+    rCtx.stroke();
+    this.drawStar(rCtx, 28, 8, 4, 6, 2.2, '#fef08a', '#b45309');
+    this.drawStar(rCtx, 47, 28, 4, 5, 1.8, '#e0f2fe', '#0284c7');
+    addSingleCanvasTexture(scene, 'speed_ring', ring);
 
     // Yıldız / Altın
     const star = createCanvas(28, 28);

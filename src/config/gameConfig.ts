@@ -10,6 +10,8 @@ export const PHYSICS_CONSTANTS = {
   jumpCutMultiplier: 0.52,
   stompBounceVelocity: -410,
   bouncePadVelocity: -760,
+  speedBoostDurationMs: 2400,
+  speedBoostMultiplier: 1.48,
   doubleJumpMiracMultiplier: 0.88,
   doubleJumpElisMultiplier: 0.94,
   highFiveCooldownMs: 6000,
@@ -35,6 +37,7 @@ export const SCORE_VALUES = {
   bonusStar: 250,
   brickBreak: 50,
   enemyStomp: 200,
+  speedRingBonus: 150,
   highFiveBonus: 50,
   levelClearBonus: 500,
 } as const;

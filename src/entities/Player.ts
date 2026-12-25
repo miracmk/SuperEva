@@ -23,6 +23,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private coyoteTimerMs = 0;
   private jumpBufferTimerMs = 0;
   private airJumpsRemaining = 1;
+  private speedBoostTimerMs = 0;
+  private boostTrailAccumMs = 0;
   private invulnTimerMs = 0;
   private bubbleTimerMs = 0;
   private readonly nameLabel: Phaser.GameObjects.Text;
@@ -120,12 +122,29 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.jumpBufferTimerMs = Math.max(0, this.jumpBufferTimerMs - dtMs);
     }
 
+    // Hız halkası güçlendirmesi
+    if (this.speedBoostTimerMs > 0) {
+      this.speedBoostTimerMs = Math.max(0, this.speedBoostTimerMs - dtMs);
+      this.boostTrailAccumMs += dtMs;
+      if (this.boostTrailAccumMs >= 65) {
+        this.boostTrailAccumMs = 0;
+        this.spawnBoostSpark();
+      }
+      if (this.speedBoostTimerMs === 0) {
+        this.clearTint();
+      }
+    }
+
     // Yatay hareket
+    const effectiveSpeed =
+      this.speedBoostTimerMs > 0
+        ? this.config.moveSpeed * PHYSICS_CONSTANTS.speedBoostMultiplier
+        : this.config.moveSpeed;
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (dir !== 0) {
-      body.setAccelerationX(dir * this.config.acceleration);
+      body.setAccelerationX(dir * this.config.acceleration * (this.speedBoostTimerMs > 0 ? 1.25 : 1));
       body.setDragX(0);
-      body.setVelocityX(Phaser.Math.Clamp(body.velocity.x, -this.config.moveSpeed, this.config.moveSpeed));
+      body.setVelocityX(Phaser.Math.Clamp(body.velocity.x, -effectiveSpeed, effectiveSpeed));
       this.setFlipX(dir < 0);
     } else {
       body.setAccelerationX(0);
@@ -191,6 +210,29 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.coyoteTimerMs = 0;
     this.jumpBufferTimerMs = 0;
     this.spawnAirJumpPuff();
+  }
+
+  public activateSpeedBoost(durationMs: number): void {
+    this.speedBoostTimerMs = Math.max(this.speedBoostTimerMs, durationMs);
+    this.boostTrailAccumMs = 0;
+    this.setTint(0xfef08a);
+    audioSystem.playSpeedRing();
+    this.spawnAirJumpPuff();
+  }
+
+  private spawnBoostSpark(): void {
+    const spark = this.scene.add
+      .image(this.x - (this.flipX ? -12 : 12), this.y + 8, 'particle_spark')
+      .setDepth(9)
+      .setScale(0.9);
+    this.scene.tweens.add({
+      targets: spark,
+      alpha: 0,
+      scale: 0.2,
+      y: spark.y - 12,
+      duration: 280,
+      onComplete: () => spark.destroy(),
+    });
   }
 
   private spawnAirJumpPuff(): void {

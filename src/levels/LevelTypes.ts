@@ -47,6 +47,11 @@ export interface BouncePadDef {
   power?: number;
 }
 
+export interface SpeedRingDef {
+  x: number;
+  y: number;
+}
+
 export interface EnemyDef {
   x: number;
   y: number;
@@ -75,6 +80,7 @@ export interface LevelData {
   breakableBricks: BreakableBrickDef[];
   movingPlatforms: MovingPlatformDef[];
   bouncePads: BouncePadDef[];
+  speedRings: SpeedRingDef[];
   coins: CoinDef[];
   enemies: EnemyDef[];
   goal: GoalDef;

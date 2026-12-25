@@ -52,10 +52,16 @@ export const level2: LevelData = {
     { x: 2830, y: 520, width: 120, axis: 'x', range: 75, speed: 2.1, startOffset: 0.5 },
   ],
   bouncePads: [
-    { x: 470, y: 588 },
-    { x: 1080, y: 568 },
-    { x: 2240, y: 568 },
-    { x: 3000, y: 528 },
+    { x: 470, y: 586 },
+    { x: 1080, y: 566 },
+    { x: 2240, y: 566 },
+    { x: 3000, y: 526 },
+  ],
+  speedRings: [
+    { x: 640, y: 395 },
+    { x: 1500, y: 310 },
+    { x: 2420, y: 365 },
+    { x: 3240, y: 395 },
   ],
   coins: [
     { x: 330, y: 440 },

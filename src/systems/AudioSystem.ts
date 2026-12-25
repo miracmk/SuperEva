@@ -132,6 +132,17 @@ class AudioSystem {
     this.playTone(ctx, 'sine', 1567.98, 1567.98, now + 0.1, 0.2, 0.08);
   }
 
+  public playSpeedRing(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [659.25, 830.61, 987.77, 1318.51];
+    notes.forEach((freq, idx) => {
+      this.playTone(ctx, 'sine', freq, freq * 1.04, now + idx * 0.045, 0.14, 0.085);
+      this.playTone(ctx, 'triangle', freq * 0.5, freq * 0.5, now + idx * 0.045, 0.12, 0.04);
+    });
+  }
+
   public playCoin(): void {
     const ctx = this.readyContext();
     if (!ctx) return;

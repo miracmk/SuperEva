@@ -134,13 +134,23 @@ export class MenuScene extends Phaser.Scene {
     this.input.keyboard?.once('keydown-ENTER', startGame);
     this.input.keyboard?.once('keydown-SPACE', startGame);
 
-    // Alt ipucu
+    // Alt ipucu ve sürüm etiketi
     this.add
       .text(cx, 590, '[M] Ses Aç/Kapat   •   [R] Bölümü Yeniden Başlat   •   [ESC] Menü', {
         fontSize: '15px',
         color: '#cbd5e1',
       })
       .setOrigin(0.5);
+
+    this.add
+      .text(GAME_WIDTH - 22, GAME_HEIGHT - 16, 'v2.0 • Yıldız Macerası', {
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        stroke: '#0f172a',
+        strokeThickness: 3,
+      })
+      .setOrigin(1, 1);
   }
 
   private drawPlayerCard(
