@@ -1,9 +1,9 @@
 {
   "name": "supereva",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.2.0",
   "type": "module",
-  "description": "SuperEva - 2 kişilik yerel co-op retro platform oyunu (Phaser 3 + TypeScript + Vite)",
+  "description": "SuperEva - Gerçek 3D WebGL (Three.js) 2 kişilik yerel co-op platform oyunu",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -14,10 +14,11 @@
     "format:check": "prettier --check \"src/**/*.{ts,css}\" index.html"
   },
   "dependencies": {
-    "phaser": "^3.88.2"
+    "three": "^0.174.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",
+    "@types/three": "^0.174.0",
     "eslint": "^9.22.0",
     "eslint-config-prettier": "^10.1.1",
     "globals": "^16.0.0",
