@@ -59,15 +59,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(32, 60);
-    body.setOffset(16, 16);
+    body.setSize(38, 72);
+    body.setOffset(23, 28);
     body.setMaxVelocityY(PHYSICS_CONSTANTS.maxFallSpeed);
     body.setCollideWorldBounds(false);
 
     this.setDepth(10);
     this.play(`${config.id}_idle`);
 
-    this.shadowSprite = scene.add.image(x, y + 36, 'ground_shadow').setDepth(7).setAlpha(0.75);
+    this.shadowSprite = scene.add.image(x, y + 49, 'ground_shadow').setDepth(7).setAlpha(0.75);
 
     this.starAuraSprite = scene.add
       .image(x, y, 'aura_star')
@@ -81,8 +81,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       .setVisible(false)
       .setAlpha(0.85);
 
+    const labelOffset = config.id === 'elis_eva' ? 46 : 54;
     this.nameLabel = scene.add
-      .text(x, y - 50, config.displayName, {
+      .text(x, y - labelOffset, config.displayName, {
         fontSize: '14px',
         fontStyle: 'bold',
         color: '#ffffff',
@@ -329,14 +330,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setAngle(Phaser.Math.Linear(this.angle, targetAngle, 0.22));
 
     // Zemin temas gölgesi
-    this.shadowSprite.setVisible(onGround || Math.abs(this.y - this.lastSafeY) < 110);
-    this.shadowSprite.setPosition(this.x, onGround ? this.y + 38 : this.lastSafeY + 38);
+    this.shadowSprite.setVisible(onGround || Math.abs(this.y - this.lastSafeY) < 120);
+    this.shadowSprite.setPosition(this.x, onGround ? this.y + 49 : this.lastSafeY + 49);
     const heightGap = Math.max(0, this.lastSafeY - this.y);
     const shScale = Phaser.Math.Clamp(1 - heightGap / 200, 0.4, 1) * baseSize;
     this.shadowSprite.setScale(shScale, 1);
 
+    const labelOffset = this.config.id === 'elis_eva' ? 46 : 54;
     this.nameLabel.setVisible(true);
-    this.nameLabel.setPosition(this.x, this.y - 46 * baseSize);
+    this.nameLabel.setPosition(this.x, this.y - labelOffset * baseSize);
   }
 
   public bounceAfterStomp(): void {
@@ -484,7 +486,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     body.setVelocity(0, -140);
     this.setVisible(true);
     this.nameLabel.setVisible(true);
-    this.nameLabel.setPosition(x, y - 46);
+    const labelOffset = this.config.id === 'elis_eva' ? 46 : 54;
+    this.nameLabel.setPosition(x, y - labelOffset);
     this.bubbleTimerMs = 950;
     this.startInvulnerability(PHYSICS_CONSTANTS.respawnInvulnerabilityMs);
     audioSystem.playBubbleTeleport();

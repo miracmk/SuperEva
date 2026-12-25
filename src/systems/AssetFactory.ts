@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { CHARACTER_LIST, type CharacterConfig } from '../config/characterConfig';
 
-const CHAR_FRAME_W = 64;
-const CHAR_FRAME_H = 80;
+const CHAR_FRAME_W = 84;
+const CHAR_FRAME_H = 104;
 const CHAR_FRAMES = 4;
 
 const ENEMY_FRAME_W = 48;
@@ -841,7 +841,7 @@ export class AssetFactory {
   }
 
   /**
-   * 64x80 HD, SAĞA bakan 3/4 profilli 3D gölgeli karakterler.
+   * 84x104 HD, SAĞA bakan 3/4 profilli 3D gölgeli karakterler.
    */
   private static buildCharacterSheet(
     scene: Phaser.Scene,
@@ -869,15 +869,38 @@ export class AssetFactory {
       ctx.translate(ox, 0);
 
       if (sourceImage && cfg.spriteMode === 'full-sprite') {
-        const bobY = frame === 1 ? -3 : frame === 2 ? 1 : frame === 3 ? -4 : 0;
-        ctx.drawImage(sourceImage, 4, 4 + bobY, CHAR_FRAME_W - 8, CHAR_FRAME_H - 8);
+        const iw = sourceImage.width || 1;
+        const ih = sourceImage.height || 1;
+        const heightRatio = cfg.id === 'elis_eva' ? 0.8 : 0.94;
+        const maxH = CHAR_FRAME_H * heightRatio;
+        const maxW = CHAR_FRAME_W * 0.92;
+        const scale = Math.min(maxW / iw, maxH / ih);
+        const drawW = iw * scale;
+        const drawH = ih * scale;
+        const bottomY = CHAR_FRAME_H - 4;
+        const centerX = CHAR_FRAME_W / 2;
+
+        // 4 canlı hareket karesi (idle, walk1, walk2, jump)
+        const leanDeg = frame === 1 ? 4.5 : frame === 2 ? -2.5 : frame === 3 ? -6 : 0;
+        const bobY = frame === 1 ? -4 : frame === 2 ? 1 : frame === 3 ? -6 : 0;
+        const stretchY = frame === 3 ? 1.04 : frame === 2 ? 0.98 : 1;
+
+        ctx.save();
+        ctx.translate(centerX, bottomY + bobY);
+        ctx.rotate((leanDeg * Math.PI) / 180);
+        ctx.scale(1, stretchY);
+        ctx.drawImage(sourceImage, -drawW / 2, -drawH, drawW, drawH);
+        ctx.restore();
       } else {
+        ctx.save();
+        ctx.translate(10, 22);
         this.drawStylized3DBody(ctx, cfg, frame);
         if (sourceImage) {
           this.drawPhotoHeadAvatar(ctx, cfg, sourceImage, frame);
         } else {
           this.drawDirectional3DHead(ctx, cfg, frame);
         }
+        ctx.restore();
       }
 
       ctx.restore();

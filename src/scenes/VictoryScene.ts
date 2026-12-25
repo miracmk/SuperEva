@@ -49,11 +49,11 @@ export class VictoryScene extends Phaser.Scene {
     ];
 
     for (const member of cast) {
-      const sprite = this.add.sprite(member.x, 428, member.cfg.sheetKey, 0).setScale(1.62);
+      const sprite = this.add.sprite(member.x, 424, member.cfg.sheetKey, 0).setScale(1.32);
       sprite.play(member.anim);
       this.tweens.add({
         targets: sprite,
-        y: 392,
+        y: 386,
         duration: 420,
         delay: member.delay,
         yoyo: true,
@@ -61,7 +61,7 @@ export class VictoryScene extends Phaser.Scene {
         ease: 'Quad.easeOut',
       });
       this.add
-        .text(member.x, 344, member.cfg.displayName, {
+        .text(member.x, 326, member.cfg.displayName, {
           fontSize: '20px',
           fontStyle: 'bold',
           color: '#fde047',

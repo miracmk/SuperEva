@@ -75,7 +75,7 @@ export class MenuScene extends Phaser.Scene {
       0xbe185d,
     );
 
-    const princess = this.add.sprite(cx, 306, CHARACTER_CONFIGS.feleksan.sheetKey, 0).setScale(1.15);
+    const princess = this.add.sprite(cx, 304, CHARACTER_CONFIGS.feleksan.sheetKey, 0).setScale(0.95);
     this.tweens.add({
       targets: princess,
       y: 297,
@@ -166,7 +166,7 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(GAME_WIDTH - 22, GAME_HEIGHT - 16, 'v3.0 • 2.5D Yıldız Macerası', {
+      .text(GAME_WIDTH - 22, GAME_HEIGHT - 16, 'v2.1 • 2.5D Yıldız Macerası', {
         fontSize: '14px',
         fontStyle: 'bold',
         color: '#fef08a',
@@ -191,7 +191,7 @@ export class MenuScene extends Phaser.Scene {
       .setStrokeStyle(4, accentHex)
       .setOrigin(0.5);
 
-    const sprite = this.add.sprite(x - 118, y - 2, sheetKey, 0).setScale(1.38);
+    const sprite = this.add.sprite(x - 118, y - 2, sheetKey, 0).setScale(1.12);
     sprite.play(animKey);
 
     this.add
