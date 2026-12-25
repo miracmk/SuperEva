@@ -1,5 +1,5 @@
 import './style.css';
-import { GameEngine3D } from './engine3d/GameEngine3D';
+import { GameEngineBabylon } from './babylon/GameEngineBabylon';
 import { OverlayUI } from './ui/OverlayUI';
 
 const app = document.getElementById('app');
@@ -7,7 +7,7 @@ if (!app) {
   throw new Error('#app container not found');
 }
 
-const holder: { engine: GameEngine3D | null } = { engine: null };
+const holder: { engine: GameEngineBabylon | null } = { engine: null };
 
 const ui = new OverlayUI(app, {
   onStartLevel: (idx) => holder.engine?.startLevel(idx, false),
@@ -17,7 +17,7 @@ const ui = new OverlayUI(app, {
   onRestart: () => holder.engine?.restartCurrentLevel(),
 });
 
-holder.engine = new GameEngine3D(
+holder.engine = new GameEngineBabylon(
   app,
   (state) => ui.updateHud(state),
   (labels) => ui.updateLabels(labels),
