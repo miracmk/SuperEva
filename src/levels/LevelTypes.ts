@@ -52,6 +52,38 @@ export interface SpeedRingDef {
   y: number;
 }
 
+export type PowerUpType = 'star_power' | 'shield' | 'heart';
+
+export interface PowerUpDef {
+  x: number;
+  y: number;
+  type: PowerUpType;
+}
+
+export interface HazardDef {
+  x: number;
+  y: number;
+  count?: number;
+}
+
+export interface CrumblePlatformDef {
+  x: number;
+  y: number;
+  width?: number;
+}
+
+export interface CheckpointDef {
+  x: number;
+  y: number;
+}
+
+export interface BossDef {
+  x: number;
+  y: number;
+  minX: number;
+  maxX: number;
+}
+
 export interface EnemyDef {
   x: number;
   y: number;
@@ -59,6 +91,8 @@ export interface EnemyDef {
   maxX: number;
   speed: number;
   variant?: 'bug' | 'spirit' | 'cloud' | 'phantom';
+  flying?: boolean;
+  amplitude?: number;
 }
 
 export type GoalDef =
@@ -79,9 +113,14 @@ export interface LevelData {
   platforms: PlatformDef[];
   breakableBricks: BreakableBrickDef[];
   movingPlatforms: MovingPlatformDef[];
+  crumblePlatforms: CrumblePlatformDef[];
   bouncePads: BouncePadDef[];
   speedRings: SpeedRingDef[];
+  powerUps: PowerUpDef[];
+  hazards: HazardDef[];
+  checkpoints: CheckpointDef[];
   coins: CoinDef[];
   enemies: EnemyDef[];
+  boss?: BossDef;
   goal: GoalDef;
 }

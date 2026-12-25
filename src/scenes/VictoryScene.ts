@@ -49,7 +49,7 @@ export class VictoryScene extends Phaser.Scene {
     ];
 
     for (const member of cast) {
-      const sprite = this.add.sprite(member.x, 430, member.cfg.sheetKey, 0).setScale(2.0);
+      const sprite = this.add.sprite(member.x, 428, member.cfg.sheetKey, 0).setScale(1.62);
       sprite.play(member.anim);
       this.tweens.add({
         targets: sprite,

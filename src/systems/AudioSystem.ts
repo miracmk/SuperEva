@@ -143,6 +143,61 @@ class AudioSystem {
     });
   }
 
+  public playPowerUp(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((freq, idx) => {
+      this.playTone(ctx, 'triangle', freq, freq * 1.03, now + idx * 0.055, 0.16, 0.095);
+      this.playTone(ctx, 'sine', freq * 0.5, freq * 0.5, now + idx * 0.055, 0.14, 0.045);
+    });
+  }
+
+  public playShieldBreak(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(ctx, 'sine', 980, 320, now, 0.2, 0.11);
+    this.playNoise(ctx, now, 0.1, 0.09);
+  }
+
+  public playCheckpoint(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(ctx, 'sine', 587.33, 587.33, now, 0.22, 0.085);
+    this.playTone(ctx, 'sine', 880, 880, now + 0.08, 0.28, 0.085);
+    this.playTone(ctx, 'triangle', 1174.66, 1174.66, now + 0.16, 0.36, 0.08);
+  }
+
+  public playCrumble(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playNoise(ctx, now, 0.18, 0.12);
+    this.playTone(ctx, 'square', 140, 62, now, 0.16, 0.08);
+  }
+
+  public playBossHit(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(ctx, 'sawtooth', 220, 70, now, 0.22, 0.13);
+    this.playTone(ctx, 'square', 520, 260, now + 0.05, 0.14, 0.09);
+  }
+
+  public playBossDefeat(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playNoise(ctx, now, 0.3, 0.15);
+    const notes = [392, 523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((freq, idx) => {
+      this.playTone(ctx, 'triangle', freq, freq, now + 0.12 + idx * 0.08, 0.28, 0.095);
+    });
+  }
+
   public playCoin(): void {
     const ctx = this.readyContext();
     if (!ctx) return;

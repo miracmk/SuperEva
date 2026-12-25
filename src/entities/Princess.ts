@@ -19,7 +19,7 @@ export class Princess {
     const body = this.sprite.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
     body.setImmovable(true);
-    body.setSize(48, 64);
+    body.setSize(64, 80);
     this.sprite.play(`${cfg.id}_idle`);
 
     scene.tweens.add({
@@ -34,7 +34,7 @@ export class Princess {
     this.cage = scene.add.image(x, y - 4, 'cage_bars').setDepth(11);
 
     this.nameLabel = scene.add
-      .text(x, y - 58, cfg.displayName, {
+      .text(x, y - 66, cfg.displayName, {
         fontSize: '16px',
         fontStyle: 'bold',
         color: '#fde047',
@@ -45,7 +45,7 @@ export class Princess {
       .setDepth(15);
 
     this.helpText = scene.add
-      .text(x, y - 80, 'Kurtar Beni!', {
+      .text(x, y - 88, 'Kurtar Beni!', {
         fontSize: '13px',
         fontStyle: 'bold',
         color: '#fbcfe8',
@@ -57,7 +57,7 @@ export class Princess {
 
     scene.tweens.add({
       targets: this.helpText,
-      y: y - 86,
+      y: y - 94,
       duration: 600,
       yoyo: true,
       repeat: -1,
