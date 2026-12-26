@@ -31,6 +31,7 @@ import {
 import { LEVELS } from '../levels';
 import type { LevelData, PowerUpType } from '../levels/LevelTypes';
 import { audioSystem } from '../systems/AudioSystem';
+import type { AutoPartnerMode, TouchAction, TouchPlayerId } from '../ui/TouchControls';
 import { AssetLoaderBabylon } from './AssetManifest';
 import { CharacterActor3D } from './CharacterActor3D';
 import { TexturesBabylon } from './TexturesBabylon';
@@ -116,6 +117,12 @@ export class GameEngineBabylon {
   private camera: FreeCamera;
 
   private readonly keysDown = new Set<string>();
+  private readonly virtualDown = {
+    mirac: { left: false, right: false, jump: false, crouch: false },
+    elis_eva: { left: false, right: false, jump: false, crouch: false },
+  };
+  private autoPartnerMode: AutoPartnerMode = 'off';
+  private readonly isMobile: boolean;
   private mode: EngineMode = 'menu';
   private levelIndex = 0;
   private levelData: LevelData = LEVELS[0];
@@ -165,13 +172,22 @@ export class GameEngineBabylon {
 
     this.canvas = document.createElement('canvas');
     container.appendChild(this.canvas);
+    this.isMobile =
+      window.matchMedia('(pointer: coarse)').matches ||
+      (navigator.maxTouchPoints ?? 0) > 0 ||
+      window.innerWidth < 900;
     this.engine = new Engine(this.canvas, true, { preserveDrawingBuffer: true, stencil: true });
+    if (this.isMobile) {
+      const cappedDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      this.engine.setHardwareScalingLevel(1 / cappedDpr);
+    }
     this.scene = new Scene(this.engine);
     this.camera = new FreeCamera('cam', new Vector3(0, 4, -18), this.scene);
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('pointerdown', this.handlePointerUnlock, { passive: true });
 
     (window as unknown as { __superEvaMetrics?: () => Record<string, unknown> }).__superEvaMetrics =
       () => ({
@@ -228,10 +244,12 @@ export class GameEngineBabylon {
     pipe.bloomEnabled = true;
     pipe.bloomThreshold = 0.88;
     pipe.bloomWeight = 0.16;
-    pipe.bloomKernel = 48;
-    pipe.sharpenEnabled = true;
-    pipe.sharpen.edgeAmount = 0.22;
-    pipe.sharpen.colorAmount = 1.0;
+    pipe.bloomKernel = this.isMobile ? 32 : 48;
+    pipe.sharpenEnabled = !this.isMobile;
+    if (!this.isMobile) {
+      pipe.sharpen.edgeAmount = 0.22;
+      pipe.sharpen.colorAmount = 1.0;
+    }
     pipe.fxaaEnabled = true;
     pipe.imageProcessingEnabled = true;
     pipe.imageProcessing.toneMappingEnabled = true;
@@ -286,9 +304,9 @@ export class GameEngineBabylon {
     const fill = new DirectionalLight('mfill', new Vector3(0.15, -0.25, 0.95), this.scene);
     fill.intensity = 0.45;
     fill.diffuse = Color3.FromHexString('#fff4d6');
-    const sg = new ShadowGenerator(2048, sun);
+    const sg = new ShadowGenerator(this.isMobile ? 1024 : 2048, sun);
     sg.usePercentageCloserFiltering = true;
-    sg.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+    sg.filteringQuality = this.isMobile ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
     sg.bias = 0.0008;
     sg.normalBias = 0.025;
 
@@ -327,7 +345,7 @@ export class GameEngineBabylon {
     grass.material = mats.top;
     grass.receiveShadows = true;
 
-    const menuDecor = WorldBuilderBabylon.populateMenuDiorama(menuRoot, propMats, this.scene);
+    const menuDecor = WorldBuilderBabylon.populateMenuDiorama(menuRoot, mats, propMats, this.scene);
     this.menuFoamRings = menuDecor.foamRings;
     this.menuWfFoamMat = menuDecor.wfFoamMat;
 
@@ -345,7 +363,9 @@ export class GameEngineBabylon {
     await Promise.all([m.waitUntilReady(), f.waitUntilReady(), e.waitUntilReady()]);
     if (epoch !== this.sceneEpoch) return;
 
-    this.camera.position.set(0, 2.95, -11.4);
+    const menuAspect = this.getViewportAspect();
+    const menuCamZ = menuAspect < 1.0 ? -15.6 : -11.4;
+    this.camera.position.set(0, 2.95, menuCamZ);
     this.camera.setTarget(new Vector3(0, 1.95, 0));
     this.setLoading(false);
     this.emitHud();
@@ -387,7 +407,7 @@ export class GameEngineBabylon {
     this.resetScene(fogHex, fogDensity);
     const epoch = this.sceneEpoch;
 
-    const built = await WorldBuilderBabylon.buildLevel(this.levelData, this.scene);
+    const built = await WorldBuilderBabylon.buildLevel(this.levelData, this.scene, this.isMobile);
     if (epoch !== this.sceneEpoch) return;
     this.world = built;
     const lfill = new DirectionalLight('lfill', new Vector3(0.15, -0.22, 0.95), this.scene);
@@ -483,6 +503,77 @@ export class GameEngineBabylon {
     this.setLoading(false);
     this.emitHud();
   }
+
+  public setVirtualInput(id: TouchPlayerId, action: TouchAction, active: boolean): void {
+    audioSystem.unlock();
+    this.virtualDown[id][action] = active;
+  }
+
+  public setAutoPartner(mode: AutoPartnerMode): void {
+    this.autoPartnerMode = mode;
+  }
+
+  private getViewportAspect(): number {
+    const rw = this.engine.getRenderWidth() || window.innerWidth || 1280;
+    const rh = this.engine.getRenderHeight() || window.innerHeight || 720;
+    return rw / Math.max(1, rh);
+  }
+
+  private getGameplayCamZ(): number {
+    const aspect = this.getViewportAspect();
+    return aspect < 1.0 ? -19.8 : aspect < 1.35 ? -17.4 : -15.4;
+  }
+
+  private computeAiPartnerInput(
+    follower: PlayerState,
+    leader: PlayerState,
+  ): { left: boolean; right: boolean; jump: boolean; crouch: boolean } {
+    if (follower.downed || leader.downed) {
+      return { left: false, right: false, jump: false, crouch: false };
+    }
+    const dx = leader.x - follower.x;
+    const dy = leader.y - follower.y;
+    const left = dx < -2.1;
+    const right = dx > 2.1;
+    let jump = dy > 1.3 && Math.abs(dx) < 5.5 && follower.onGround;
+    if (!jump && this.world && (left || right)) {
+      const lookDir = right ? 1 : -1;
+      const aheadX = follower.x + lookDir * 1.45;
+      for (const e of this.world.enemies) {
+        if (!e.defeated && Math.abs(e.x - aheadX) < 1.0 && Math.abs(e.y - follower.y) < 1.3) {
+          jump = true;
+          break;
+        }
+      }
+      if (!jump) {
+        for (const h of this.world.hazards) {
+          if (aheadX > h.minX - 0.6 && aheadX < h.maxX + 0.4 && Math.abs(h.minY - follower.y) < 1.4) {
+            jump = true;
+            break;
+          }
+        }
+      }
+      if (!jump) {
+        for (const s of this.world.solids) {
+          if (
+            aheadX > s.minX &&
+            aheadX < s.maxX &&
+            s.maxY > follower.y + 0.35 &&
+            s.maxY < follower.y + 2.8 &&
+            follower.onGround
+          ) {
+            jump = true;
+            break;
+          }
+        }
+      }
+    }
+    return { left, right, jump, crouch: false };
+  }
+
+  private handlePointerUnlock = (): void => {
+    audioSystem.unlock();
+  };
 
   public toggleMute(): void {
     audioSystem.toggleMute();
@@ -706,20 +797,30 @@ export class GameEngineBabylon {
     }
 
     const worldMaxX = this.levelData.worldWidth * WORLD_SCALE - 0.8;
+    const aiMirac =
+      this.autoPartnerMode === 'mirac_follows' ? this.computeAiPartnerInput(this.mirac, this.elis) : null;
+    const aiElis =
+      this.autoPartnerMode === 'elis_follows' ? this.computeAiPartnerInput(this.elis, this.mirac) : null;
+    const vm = this.virtualDown.mirac;
+    const ve = this.virtualDown.elis_eva;
     const inputs = [
       {
         p: this.mirac,
-        left: this.keysDown.has('ArrowLeft'),
-        right: this.keysDown.has('ArrowRight'),
-        jump: this.keysDown.has('ArrowUp') || this.keysDown.has('Space'),
-        crouch: this.keysDown.has('ArrowDown'),
+        left: this.keysDown.has('ArrowLeft') || vm.left || Boolean(aiMirac?.left),
+        right: this.keysDown.has('ArrowRight') || vm.right || Boolean(aiMirac?.right),
+        jump:
+          this.keysDown.has('ArrowUp') ||
+          this.keysDown.has('Space') ||
+          vm.jump ||
+          Boolean(aiMirac?.jump),
+        crouch: this.keysDown.has('ArrowDown') || vm.crouch,
       },
       {
         p: this.elis,
-        left: this.keysDown.has('KeyA'),
-        right: this.keysDown.has('KeyD'),
-        jump: this.keysDown.has('KeyW'),
-        crouch: this.keysDown.has('KeyS'),
+        left: this.keysDown.has('KeyA') || ve.left || Boolean(aiElis?.left),
+        right: this.keysDown.has('KeyD') || ve.right || Boolean(aiElis?.right),
+        jump: this.keysDown.has('KeyW') || ve.jump || Boolean(aiElis?.jump),
+        crouch: this.keysDown.has('KeyS') || ve.crouch,
       },
     ];
 
@@ -1190,14 +1291,14 @@ export class GameEngineBabylon {
       return;
     }
 
-    // Smooth locked-distance 3D camera
+    // Smooth locked-distance 3D camera (dikey telefonlarda otomatik uzak kadraj!)
     const active = [this.mirac, this.elis].filter((p) => !p.downed);
     const avgX = active.reduce((s, p) => s + p.x, 0) / active.length;
     const avgY = active.reduce((s, p) => s + p.y, 0) / active.length;
     this.camX += (avgX - this.camX) * Math.min(1, dt * 5.2);
     const desiredY = Math.max(4.8, Math.min(8.2, avgY + 1.9));
     this.camY += (desiredY - this.camY) * Math.min(1, dt * 3.8);
-    this.camera.position.set(this.camX, this.camY + 1.6, -15.4);
+    this.camera.position.set(this.camX, this.camY + 1.6, this.getGameplayCamZ());
     this.camera.setTarget(new Vector3(this.camX, this.camY - 0.15, 0));
 
     w.sunLight.position = new Vector3(this.camX + 10, 24, -14);
@@ -1329,7 +1430,8 @@ export class GameEngineBabylon {
         }),
       );
       if (this.mode === 'menu') {
-        this.camera.position.x = Math.sin(this.elapsed * 0.32) * 1.4;
+        const menuCamZ = this.getViewportAspect() < 1.0 ? -15.6 : -11.4;
+        this.camera.position.set(Math.sin(this.elapsed * 0.32) * 1.4, 2.95, menuCamZ);
         this.camera.setTarget(new Vector3(0, 1.95, 0));
         if (this.menuWfFoamMat?.albedoTexture && 'vOffset' in this.menuWfFoamMat.albedoTexture) {
           (this.menuWfFoamMat.albedoTexture as Texture).vOffset -= dt * 1.9;
@@ -1393,6 +1495,7 @@ export class GameEngineBabylon {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('pointerdown', this.handlePointerUnlock);
     this.sceneInstrumentation?.dispose();
     this.engine.dispose();
   }

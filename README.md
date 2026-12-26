@@ -1,4 +1,4 @@
-# SuperEva — 2 Kişilik 2.5D/3D Co-op Pixar Platform Oyunu (v4.0)
+# SuperEva — 2 Kişilik 2.5D/3D Co-op Pixar Platform Oyunu (v5.0)
 
 **SuperEva**, **Babylon.js 9 + TypeScript (strict mode) + Vite** ile geliştirilmiş, **Miraç** ve **Elis Eva**'nın birlikte **Felekşan**'ı kurtardığı stilize Pixar/Nintendo 2.5D/3D local co-op platform oyunudur.
 

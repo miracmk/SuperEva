@@ -5,16 +5,19 @@ import {
   GlowLayer,
   HDRCubeTexture,
   HemisphericLight,
+  Matrix,
   Mesh,
   MeshBuilder,
   PBRMaterial,
   ParticleSystem,
   PointLight,
+  Quaternion,
   ShaderMaterial,
   ShadowGenerator,
   TransformNode,
   Vector3,
   VertexBuffer,
+  VertexData,
 } from '@babylonjs/core';
 import type { Scene } from '@babylonjs/core';
 import { PLATFORM_DEPTH, WORLD_SCALE, pxToX, pxToY } from '../config/gameConfig';
@@ -30,7 +33,7 @@ import type {
 } from '../levels/LevelTypes';
 import { AssetLoaderBabylon, type WorldAssetKey } from './AssetManifest';
 import { CharacterActor3D } from './CharacterActor3D';
-import { TexturesBabylon, type WorldPropMats } from './TexturesBabylon';
+import { TexturesBabylon, type ThemeGroundMats, type WorldPropMats } from './TexturesBabylon';
 
 export interface SolidRect3D {
   minX: number;
@@ -188,52 +191,14 @@ export interface BuiltWorldBabylon {
   particleSystems: ParticleSystem[];
 }
 
-const MENU_WORLD_KEYS: readonly WorldAssetKey[] = [
-  'island_chunk',
-  'island_med',
-  'tree_pixar_1',
-  'tree_fruit',
-  'tree_common_1',
-  'bush_1',
-  'bush_fruit',
-  'flowers',
-  'grass_1',
-  'grass_2',
-  'mushroom',
-  'fence_mid',
-  'sign_right',
-  'farm_mill',
-  'farm_house',
-  'farm_well',
-  'farm_hay',
+const MENU_WORLD_KEYS: readonly WorldAssetKey[] = ['cloud_1', 'cloud_2', 'sign_right'];
+const LEVEL_WORLD_KEYS: readonly WorldAssetKey[] = [
   'cloud_1',
   'cloud_2',
-  'rock_moss_1',
-];
-
-const LEVEL_WORLD_KEYS: readonly WorldAssetKey[] = [
-  ...MENU_WORLD_KEYS,
-  'tree_common_2',
-  'tree_pine',
-  'tree_birch',
-  'plant_large',
-  'ground_corner',
-  'ground_side',
-  'ground_center',
-  'rock_platform_tall',
-  'rock_moss_2',
-  'bridge_mod',
-  'moving_platform',
-  'fence_corner',
-  'spring',
-  'crystal_cube',
-  'brick_block',
-  'star',
+  'sign_right',
+  'spikes',
   'heart',
   'gem_blue',
-  'gem_pink',
-  'crystal_1',
-  'spikes',
   'enemy_crab',
   'enemy_bee',
   'enemy_slime',
@@ -250,10 +215,110 @@ function seededRand(seed: number): () => number {
 }
 
 /**
- * SuperEva v4.0 — %100 Gerçek Sculpted CC0 3D Dünya İnşa Motoru!
- * İlkel küre/silindir/kutu ağaç, çalı, bulut, düşman ve düz renk zemin blokları kaldırıldı.
- * Yerine Quaternius CC0 Stylized Nature / Platformer / FarmVille (Değirmen, Ev, Kuyu, Çit)
- * `.glb` modelleri + Poly Haven gerçek 1K PBR kaya/çimen normal-map dokuları kullanılıyor!
+ * Konsept A çiçekleri (beyaz papatya, sarı düğün çiçeği, pembe kır çiçeği)
+ * ve canlı bahar çimen tutamları için Thin-Instance toplayıcı (mobil ultra hızlı!).
+ */
+class FoliageInstancer {
+  private readonly petalMeshes: Mesh[] = [];
+  private readonly centerMesh: Mesh;
+  private readonly tuftMesh: Mesh;
+  private readonly petalMats: Matrix[][] = [[], [], [], []];
+  private readonly centerMats: Matrix[] = [];
+  private readonly tuftMats: Matrix[] = [];
+
+  constructor(parent: TransformNode, scene: Scene) {
+    const palette = ['#ffffff', '#fde047', '#fb7185', '#f9a8d4'];
+    for (let i = 0; i < palette.length; i += 1) {
+      const mat = new PBRMaterial(`ca_petal_mat_${i}`, scene);
+      mat.albedoColor = Color3.FromHexString(palette[i]);
+      mat.emissiveColor = mat.albedoColor.scale(0.24);
+      mat.roughness = 0.55;
+      const m = MeshBuilder.CreateSphere(`ca_petal_${i}`, { diameter: 0.24, segments: 8 }, scene);
+      m.material = mat;
+      m.isPickable = false;
+      m.parent = parent;
+      this.petalMeshes.push(m);
+    }
+
+    const cMat = new PBRMaterial('ca_fctr_mat', scene);
+    cMat.albedoColor = Color3.FromHexString('#facc15');
+    cMat.emissiveColor = Color3.FromHexString('#d97706');
+    cMat.roughness = 0.45;
+    this.centerMesh = MeshBuilder.CreateSphere('ca_fctr', { diameter: 0.11, segments: 6 }, scene);
+    this.centerMesh.material = cMat;
+    this.centerMesh.isPickable = false;
+    this.centerMesh.parent = parent;
+
+    const tuftMat = new PBRMaterial('ca_tuft_mat', scene);
+    tuftMat.albedoColor = Color3.FromHexString('#6ee236');
+    tuftMat.emissiveColor = Color3.FromHexString('#143a08');
+    tuftMat.roughness = 0.72;
+    this.tuftMesh = MeshBuilder.CreateCylinder(
+      'ca_tuft',
+      { diameterTop: 0.02, diameterBottom: 0.15, height: 0.34, tessellation: 5 },
+      scene,
+    );
+    this.tuftMesh.material = tuftMat;
+    this.tuftMesh.isPickable = false;
+    this.tuftMesh.parent = parent;
+  }
+
+  public addFlowerCluster(pos: Vector3, seed: number): void {
+    const rand = seededRand(seed);
+    for (let i = 0; i < 4; i += 1) {
+      const fx = pos.x + (rand() - 0.5) * 1.25;
+      const fz = pos.z + (rand() - 0.5) * 0.7;
+      const h = 0.16 + rand() * 0.12;
+      const sc = 0.9 + rand() * 0.45;
+      const pIdx = (seed + i) % this.petalMats.length;
+      this.petalMats[pIdx].push(
+        Matrix.Compose(new Vector3(sc, sc * 0.42, sc), Quaternion.Identity(), new Vector3(fx, pos.y + h, fz)),
+      );
+      this.centerMats.push(
+        Matrix.Compose(new Vector3(sc, sc, sc), Quaternion.Identity(), new Vector3(fx, pos.y + h + 0.04, fz)),
+      );
+    }
+  }
+
+  public addGrassTufts(cx: number, topY: number, width: number, depth: number, seed: number): void {
+    const rand = seededRand(seed);
+    const count = Math.max(5, Math.min(24, Math.floor(width * 1.5)));
+    for (let i = 0; i < count; i += 1) {
+      const tx = cx + (rand() - 0.5) * (width - 0.6);
+      const tz = (rand() - 0.5) * (depth - 0.5);
+      const sy = 0.65 + rand() * 0.7;
+      const q = Quaternion.FromEulerAngles((rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.25);
+      this.tuftMats.push(
+        Matrix.Compose(new Vector3(1, sy, 1), q, new Vector3(tx, topY + 0.11 * sy, tz)),
+      );
+    }
+  }
+
+  public flush(): void {
+    const write = (mesh: Mesh, list: Matrix[]): void => {
+      if (list.length === 0) {
+        mesh.setEnabled(false);
+        return;
+      }
+      const buf = new Float32Array(list.length * 16);
+      for (let i = 0; i < list.length; i += 1) list[i].copyToArray(buf, i * 16);
+      mesh.thinInstanceSetBuffer('matrix', buf, 16, true);
+      mesh.thinInstanceRefreshBoundingInfo(true);
+    };
+    for (let i = 0; i < this.petalMeshes.length; i += 1) write(this.petalMeshes[i], this.petalMats[i]);
+    write(this.centerMesh, this.centerMats);
+    write(this.tuftMesh, this.tuftMats);
+  }
+}
+
+/**
+ * SuperEva v5.0 — Konsept A 1:1 Pixar/Nintendo 3D Dünya İnşa Motoru!
+ * - Sıcak karamel yontulmuş uçurumlar + kalın güneşli bahar çimeni + terakota tuğla kenarlıklar
+ * - Pürüzsüz çok katmanlı lime/zümrüt Pixar ağaçları (koyu düşük-poli ağaçlar kaldırıldı!)
+ * - Parlak pembe-altın sarmal yaylı yıldızlı zıplatma pedleri
+ * - Altın çerçeveli parlayan mor ametist hazine küpleri
+ * - 3D kabartmalı altın 5 köşeli yıldız halkaları
+ * - Thin-Instanced papatya/kır çiçekleri & çimen tutamları (mobilde yüksek FPS!)
  */
 export class WorldBuilderBabylon {
   public static preloadMenuPack(scene: Scene): Promise<void> {
@@ -331,10 +396,10 @@ export class WorldBuilderBabylon {
     } catch {
       scene.createDefaultEnvironment({ createSkybox: false, createGround: false });
     }
-    scene.environmentIntensity = theme === 'cave' ? 0.45 : theme === 'castle' ? 0.5 : 0.6;
+    scene.environmentIntensity = theme === 'cave' ? 0.45 : theme === 'castle' ? 0.5 : 0.62;
 
     const skyColors: Record<ThemeId, [string, string, string]> = {
-      meadow: ['#0b7ce0', '#4eb8ff', '#cceeff'],
+      meadow: ['#1389f5', '#55c0ff', '#d6f2ff'],
       sky: ['#3b82f6', '#f472b6', '#fde68a'],
       cave: ['#0f172a', '#1e3a8a', '#0c4a6e'],
       castle: ['#2e1065', '#6b21a8', '#b45309'],
@@ -382,7 +447,7 @@ export class WorldBuilderBabylon {
     dome.applyFog = false;
   }
 
-  /** Gerçek sculpted 3D bulut (GLB). */
+  /** Konsept A Pofuduk Pamuk Beyazı Bulut */
   private static placeCloud(
     parent: TransformNode,
     pos: Vector3,
@@ -392,7 +457,7 @@ export class WorldBuilderBabylon {
   ): TransformNode {
     const key: WorldAssetKey = variant === 0 ? 'cloud_1' : 'cloud_2';
     const inst = AssetLoaderBabylon.instantiateSync(key, scene, parent, {
-      targetHeight: 2.3 * scale,
+      targetHeight: 2.35 * scale,
       forceWhiteCloud: true,
       receiveShadows: false,
     });
@@ -400,54 +465,268 @@ export class WorldBuilderBabylon {
       inst.node.position.copyFrom(pos);
       return inst.node;
     }
-    const fb = MeshBuilder.CreateSphere('cloud_fb', { diameter: 2.4 * scale, segments: 12 }, scene);
-    fb.position.copyFrom(pos);
-    fb.parent = parent;
-    return fb;
+    const g = new TransformNode(`pcloud_${Math.random()}`, scene);
+    g.position.copyFrom(pos);
+    g.parent = parent;
+    const m = new PBRMaterial(`pcm_${Math.random()}`, scene);
+    m.albedoColor = Color3.White();
+    m.emissiveColor = Color3.FromHexString('#e8f6ff');
+    m.roughness = 0.9;
+    for (const [cx, cy, cz, d] of [[0, 0.2, 0, 3.0], [-1.4, -0.1, 0, 2.2], [1.45, -0.1, 0, 2.3]]) {
+      const s = MeshBuilder.CreateSphere('cp', { diameter: d, segments: 12 }, scene);
+      s.position.set(cx, cy, cz);
+      s.scaling.y = 0.78;
+      s.material = m;
+      s.parent = g;
+    }
+    g.scaling.set(scale, scale, scale);
+    return g;
   }
 
-  /** Gerçek sculpted 3D ağaç (Quaternius Tree / Tree_Fruit / CommonTree / Pine / Birch). */
-  private static placeTree(
+  /** Konsept A Pürüzsüz Çok Katmanlı Güneşli Pixar Ağacı! */
+  public static buildPixarTree(
     parent: TransformNode,
     pos: Vector3,
     height: number,
-    theme: ThemeId,
+    mats: ThemeGroundMats,
     seed: number,
     scene: Scene,
     shadowGen?: ShadowGenerator,
-  ): void {
-    const keys: WorldAssetKey[] =
-      theme === 'sky'
-        ? ['tree_birch', 'tree_fruit', 'tree_pixar_1']
-        : theme === 'cave' || theme === 'castle'
-          ? ['tree_pine', 'tree_common_2']
-          : ['tree_fruit', 'tree_pixar_1', 'tree_common_1', 'tree_common_2'];
-    const key = keys[Math.abs(seed) % keys.length];
-    const inst = AssetLoaderBabylon.instantiateSync(key, scene, parent, {
-      targetHeight: height,
-      rotY: ((seed * 73) % 360) * (Math.PI / 180),
-      shadowGen,
-      receiveShadows: true,
-    });
-    if (inst) {
-      inst.node.position.copyFrom(pos);
+  ): TransformNode {
+    const rand = seededRand(seed);
+    const g = new TransformNode(`ptree_${seed}`, scene);
+    g.position.copyFrom(pos);
+    g.parent = parent;
+
+    const trunkH = height * 0.5;
+    const trunk = MeshBuilder.CreateCylinder(
+      'pt_trunk',
+      { diameterTop: height * 0.085, diameterBottom: height * 0.165, height: trunkH, tessellation: 14 },
+      scene,
+    );
+    trunk.position.y = trunkH * 0.5;
+    trunk.material = mats.trunk;
+    trunk.parent = g;
+    if (shadowGen) shadowGen.addShadowCaster(trunk, false);
+
+    for (const a of [0.58, -0.58]) {
+      const br = MeshBuilder.CreateCylinder(
+        'pt_br',
+        { diameterTop: height * 0.042, diameterBottom: height * 0.078, height: trunkH * 0.52, tessellation: 10 },
+        scene,
+      );
+      br.position.set(Math.sin(a) * height * 0.13, trunkH * 0.76, (rand() - 0.5) * 0.16);
+      br.rotation.z = -a * 0.88;
+      br.material = mats.trunk;
+      br.parent = g;
     }
+
+    const crownY = trunkH + height * 0.18;
+    const puffs: [number, number, number, number, PBRMaterial][] = [
+      [0, crownY + height * 0.14, 0, height * 0.48, mats.foliageMid],
+      [-height * 0.22, crownY + height * 0.02, 0.08 * height, height * 0.37, mats.foliageDark],
+      [height * 0.22, crownY + height * 0.03, -0.06 * height, height * 0.37, mats.foliageDark],
+      [0, crownY - height * 0.04, height * 0.16, height * 0.34, mats.foliageDark],
+      [0, crownY - height * 0.04, -height * 0.15, height * 0.33, mats.foliageDark],
+      [-height * 0.14, crownY + height * 0.22, -0.04 * height, height * 0.34, mats.foliageBright],
+      [height * 0.15, crownY + height * 0.2, 0.05 * height, height * 0.33, mats.foliageBright],
+      [0, crownY + height * 0.3, 0, height * 0.31, mats.foliageBright],
+    ];
+    for (const [x, y, z, d, mat] of puffs) {
+      const sp = MeshBuilder.CreateSphere('pt_leaf', { diameter: d, segments: 16 }, scene);
+      sp.position.set(x + (rand() - 0.5) * 0.05, y, z + (rand() - 0.5) * 0.05);
+      sp.scaling.set(1.06, 0.86, 1.02);
+      sp.material = mat;
+      sp.parent = g;
+      if (shadowGen) shadowGen.addShadowCaster(sp, false);
+    }
+    return g;
   }
 
-  /** Gerçek Poly Haven PBR kaya + taşan çimen şapkalı yüzen şelaleli FarmVille/Pixar adası! */
-  private static buildFarmIsland(
+  /** Konsept A Yuvarlak Çalı Kümesi */
+  private static buildBushCluster(
+    parent: TransformNode,
+    pos: Vector3,
+    scale: number,
+    mats: ThemeGroundMats,
+    scene: Scene,
+  ): void {
+    const g = new TransformNode('pbush', scene);
+    g.position.copyFrom(pos);
+    g.parent = parent;
+    for (const [x, y, z, d, m] of [
+      [0, 0.34, 0, 0.9, mats.foliageMid],
+      [-0.4, 0.24, 0.08, 0.65, mats.foliageDark],
+      [0.4, 0.24, -0.08, 0.68, mats.foliageDark],
+      [0.12, 0.5, -0.08, 0.56, mats.foliageBright],
+    ] as [number, number, number, number, PBRMaterial][]) {
+      const s = MeshBuilder.CreateSphere('bpuff', { diameter: d, segments: 12 }, scene);
+      s.position.set(x, y, z);
+      s.scaling.y = 0.8;
+      s.material = m;
+      s.parent = g;
+    }
+    g.scaling.set(scale, scale, scale);
+  }
+
+  /** Konsept A Bal Meşesi Bahçe Çiti */
+  private static buildWoodenFence(
     parent: TransformNode,
     x: number,
     y: number,
     z: number,
-    width: number,
+    posts: number,
+    mats: ThemeGroundMats,
+    scene: Scene,
+  ): void {
+    const g = new TransformNode('pfence', scene);
+    g.position.set(x, y, z);
+    g.parent = parent;
+    const spacing = 0.72;
+    for (let i = 0; i < posts; i += 1) {
+      const post = MeshBuilder.CreateBox('fpost', { width: 0.16, height: 0.86, depth: 0.14 }, scene);
+      post.position.set(i * spacing, 0.43, 0);
+      post.material = mats.bridgeWood;
+      post.parent = g;
+    }
+    const totalW = (posts - 1) * spacing + 0.25;
+    for (const ry of [0.28, 0.62]) {
+      const rail = MeshBuilder.CreateBox('frail', { width: totalW, height: 0.12, depth: 0.08 }, scene);
+      rail.position.set(((posts - 1) * spacing) / 2, ry, 0);
+      rail.material = mats.bridgeWood;
+      rail.parent = g;
+    }
+  }
+
+  /** Konsept A 3D Kabartmalı Altın 5 Köşeli Yıldız */
+  public static createStarMesh(name: string, radius: number, mat: PBRMaterial, scene: Scene): Mesh {
+    const outerR = radius;
+    const innerR = radius * 0.48;
+    const depth = radius * 0.24;
+    const positions: number[] = [0, 0, depth, 0, 0, -depth];
+    const indices: number[] = [];
+    for (let i = 0; i < 10; i += 1) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      positions.push(Math.cos(a) * r, Math.sin(a) * r, 0);
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const a = 2 + i;
+      const b = 2 + ((i + 1) % 10);
+      indices.push(0, a, b, 1, b, a);
+    }
+    const mesh = new Mesh(name, scene);
+    const vData = new VertexData();
+    vData.positions = positions;
+    vData.indices = indices;
+    const normals: number[] = [];
+    VertexData.ComputeNormals(positions, indices, normals);
+    vData.normals = normals;
+    vData.applyToMesh(mesh);
+    mesh.material = mat;
+    return mesh;
+  }
+
+  /** Konsept A Parlayan Mor Ametist & Altın Çerçeveli Hazine Küpü! */
+  public static buildTreasureCube(
+    parent: TransformNode,
+    pos: Vector3,
+    size: number,
+    propMats: WorldPropMats,
+    scene: Scene,
+    shadowGen?: ShadowGenerator,
+  ): Mesh {
+    const core = MeshBuilder.CreateBox('tcube_core', { width: size * 0.86, height: size * 0.86, depth: size * 0.86 }, scene);
+    core.position.copyFrom(pos);
+    core.material = propMats.starCubeCore;
+    core.parent = parent;
+    if (shadowGen) shadowGen.addShadowCaster(core, false);
+
+    const half = size * 0.45;
+    const t = size * 0.14;
+    const edges: [number, number, number, number, number, number][] = [
+      [0, half, half, size, t, t], [0, half, -half, size, t, t],
+      [0, -half, half, size, t, t], [0, -half, -half, size, t, t],
+      [half, half, 0, t, t, size], [-half, half, 0, t, t, size],
+      [half, -half, 0, t, t, size], [-half, -half, 0, t, t, size],
+      [half, 0, half, t, size, t], [-half, 0, half, t, size, t],
+      [half, 0, -half, t, size, t], [-half, 0, -half, t, size, t],
+    ];
+    for (const [ex, ey, ez, w, h, d] of edges) {
+      const bar = MeshBuilder.CreateBox('tc_bar', { width: w, height: h, depth: d }, scene);
+      bar.position.set(ex, ey, ez);
+      bar.material = propMats.starCubeFrame;
+      bar.parent = core;
+    }
+    return core;
+  }
+
+  /** Konsept A Metal Sarmal Yaylı Pembe-Altın Yıldızlı Zıplatma Pedi! */
+  public static buildSpringBouncePad(
+    parent: TransformNode,
+    bx: number,
+    by: number,
+    propMats: WorldPropMats,
+    scene: Scene,
+  ): { node: TransformNode; cushion: Mesh } {
+    const node = new TransformNode(`bp_${bx}`, scene);
+    node.position.set(bx, by, 0);
+    node.parent = parent;
+
+    const base = MeshBuilder.CreateCylinder(
+      'bpb',
+      { diameterTop: 1.38, diameterBottom: 1.56, height: 0.18, tessellation: 20 },
+      scene,
+    );
+    base.position.y = 0.09;
+    base.material = propMats.bounceBase;
+    base.parent = node;
+
+    const path: Vector3[] = [];
+    for (let i = 0; i <= 42; i += 1) {
+      const t = i / 42;
+      const ang = t * 3.5 * Math.PI * 2;
+      path.push(new Vector3(Math.cos(ang) * 0.36, 0.18 + t * 0.34, Math.sin(ang) * 0.36));
+    }
+    const spring = MeshBuilder.CreateTube('bp_spring', { path, radius: 0.055, tessellation: 8 }, scene);
+    spring.material = propMats.bounceSpring;
+    spring.parent = node;
+
+    const cushion = MeshBuilder.CreateCylinder(
+      'bpc',
+      { diameterTop: 1.36, diameterBottom: 1.42, height: 0.2, tessellation: 22 },
+      scene,
+    );
+    cushion.position.y = 0.56;
+    cushion.material = propMats.bouncePad;
+    cushion.parent = node;
+
+    const rim = MeshBuilder.CreateTorus('bp_rim', { diameter: 1.4, thickness: 0.085, tessellation: 24 }, scene);
+    rim.position.y = 0.01;
+    rim.material = propMats.bounceBase;
+    rim.parent = cushion;
+
+    const star = this.createStarMesh('bp_star', 0.36, propMats.goldCoin, scene);
+    star.rotation.x = Math.PI / 2;
+    star.position.y = 0.13;
+    star.parent = cushion;
+
+    return { node, cushion };
+  }
+
+  /** Konsept A Yüzen Şelaleli Çimen-Karamel Ada */
+  private static buildConceptIsland(
+    parent: TransformNode,
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
     height: number,
-    theme: ThemeId,
-    groundMats: { top: PBRMaterial; body: PBRMaterial },
+    groundMats: ThemeGroundMats,
     propMats: WorldPropMats,
     wfFoamMat: PBRMaterial,
     withWaterfall: boolean,
-    farmProp: 'mill' | 'house' | 'well' | 'none',
+    withFence: boolean,
     seed: number,
     scene: Scene,
   ): { mist: ParticleSystem | null; foamRing: Mesh | null } {
@@ -457,85 +736,57 @@ export class WorldBuilderBabylon {
 
     const cliff = MeshBuilder.CreateCylinder(
       `fi_cliff_${seed}`,
-      { diameterTop: width * 0.94, diameterBottom: width * 0.46, height, tessellation: 14 },
+      { diameterTop: radius * 2.0, diameterBottom: radius * 0.92, height, tessellation: 14 },
       scene,
     );
-    cliff.position.y = -0.18;
-    this.scaleMeshUVs(cliff, Math.max(2.2, width * 0.35), Math.max(1.2, height / 3.2));
+    cliff.position.y = -height * 0.5;
+    this.scaleMeshUVs(cliff, Math.max(2.0, radius * 0.75), Math.max(1.2, height / 3.4));
     cliff.material = groundMats.body;
     cliff.receiveShadows = true;
     cliff.parent = g;
 
-    const grassCap = MeshBuilder.CreateCylinder(
+    const grass = MeshBuilder.CreateCylinder(
       `fi_grass_${seed}`,
-      { diameterTop: width * 1.02, diameterBottom: width * 0.96, height: 0.78, tessellation: 16 },
+      { diameterTop: radius * 2.18, diameterBottom: radius * 2.06, height: 0.86, tessellation: 16 },
       scene,
     );
-    grassCap.position.y = height * 0.5 - 0.12;
-    this.scaleMeshUVs(grassCap, Math.max(2.0, width * 0.28), 1.4);
-    grassCap.material = groundMats.top;
-    grassCap.receiveShadows = true;
-    grassCap.parent = g;
+    grass.position.y = 0.22;
+    this.scaleMeshUVs(grass, Math.max(1.8, radius * 0.6), 1.4);
+    grass.material = groundMats.top;
+    grass.receiveShadows = true;
+    grass.parent = g;
 
-    // Kaya kenar çıkıntıları (doğal uçurum silueti!)
-    for (const side of [-1, 1]) {
-      const ledge = AssetLoaderBabylon.instantiateSync(side > 0 ? 'rock_moss_1' : 'rock_moss_2', scene, g, {
-        targetHeight: height * 0.34,
-        rotY: seed + side,
-        tintHex: '#b88656',
-      });
-      if (ledge) ledge.node.position.set(side * width * 0.34, -height * 0.12, -width * 0.18);
-    }
-
-    const topY = height * 0.5 + 0.26;
-
-    // FarmVille atmosferi: değirmen, kır evi veya kuyu + ağaçlar + saman!
-    if (farmProp === 'mill') {
-      const mill = AssetLoaderBabylon.instantiateSync('farm_mill', scene, g, { targetHeight: 4.5, rotY: -0.35 });
-      if (mill) mill.node.position.set(0.2, topY, 0.2);
-      const hay = AssetLoaderBabylon.instantiateSync('farm_hay', scene, g, { targetHeight: 0.85 });
-      if (hay) hay.node.position.set(-1.5, topY, -0.5);
-    } else if (farmProp === 'house') {
-      const house = AssetLoaderBabylon.instantiateSync('farm_house', scene, g, { targetHeight: 3.5, rotY: 0.28 });
-      if (house) house.node.position.set(0, topY, 0.1);
-      const bush = AssetLoaderBabylon.instantiateSync('bush_fruit', scene, g, { targetHeight: 1.0 });
-      if (bush) bush.node.position.set(1.5, topY, -0.6);
-    } else if (farmProp === 'well') {
-      const well = AssetLoaderBabylon.instantiateSync('farm_well', scene, g, { targetHeight: 2.0 });
-      if (well) well.node.position.set(0.3, topY, -0.3);
-    }
-
-    this.placeTree(g, new Vector3(-width * 0.28, topY, 0.3), 3.6 + (seed % 3) * 0.5, theme, seed + 5, scene);
-    const bush = AssetLoaderBabylon.instantiateSync('bush_1', scene, g, { targetHeight: 0.95 });
-    if (bush) bush.node.position.set(width * 0.28, topY, -0.2);
+    this.buildPixarTree(g, new Vector3(-radius * 0.36, 0.55, 0.2), radius * 1.15, groundMats, seed + 3, scene);
+    this.buildBushCluster(g, new Vector3(radius * 0.4, 0.55, 0.3), 1.05, groundMats, scene);
+    if (withFence) this.buildWoodenFence(g, -0.4, 0.58, -radius * 0.42, 4, groundMats, scene);
 
     if (withWaterfall) {
       const wfH = height + 9.2;
-      const wf = MeshBuilder.CreatePlane('fi_wf', { width: width * 0.22, height: wfH }, scene);
-      wf.position.set(width * 0.08, topY - wfH * 0.5 - 0.1, -width * 0.44);
+      const wf = MeshBuilder.CreatePlane('fi_wf', { width: radius * 0.66, height: wfH }, scene);
+      wf.position.set(radius * 0.14, -wfH * 0.5 + 0.35, -radius * 0.94);
       wf.material = propMats.waterfall;
       wf.parent = g;
 
-      const wfFoam = MeshBuilder.CreatePlane('fi_wf_foam', { width: width * 0.15, height: wfH }, scene);
-      wfFoam.position.set(width * 0.08, topY - wfH * 0.5 - 0.1, -width * 0.47);
+      const wfFoam = MeshBuilder.CreatePlane('fi_wf_foam', { width: radius * 0.44, height: wfH }, scene);
+      wfFoam.position.set(radius * 0.14, -wfH * 0.5 + 0.35, -radius * 0.98);
       wfFoam.material = wfFoamMat;
       wfFoam.parent = g;
 
-      const foamRing = MeshBuilder.CreateDisc(`fi_wf_ring_${seed}`, { radius: width * 0.24, tessellation: 24 }, scene);
+      const foamRing = MeshBuilder.CreateDisc(`fi_wf_ring_${seed}`, { radius: radius * 0.72, tessellation: 24 }, scene);
       foamRing.rotation.x = Math.PI / 2;
-      foamRing.position.set(width * 0.08, topY - wfH + 0.5, -width * 0.46);
+      foamRing.position.set(radius * 0.14, -wfH + 0.65, -radius * 0.96);
       foamRing.material = propMats.waterfallFoamRing;
       foamRing.parent = g;
 
-      const mist = new ParticleSystem(`fi_mist_${seed}`, 70, scene);
-      mist.emitter = new Vector3(x + width * 0.08, y - height * 0.5, z - width * 0.46);
-      mist.minEmitBox = new Vector3(-1.1, 0, -0.4);
-      mist.maxEmitBox = new Vector3(1.1, 0.5, 0.4);
+      const mist = new ParticleSystem(`fi_mist_${seed}`, 65, scene);
+      mist.emitter = new Vector3(x + radius * 0.14, y - height + 0.5, z - radius * 0.96);
+      mist.minEmitBox = new Vector3(-1.2, 0, -0.4);
+      mist.maxEmitBox = new Vector3(1.2, 0.5, 0.4);
       mist.color1 = new Color4(0.92, 0.98, 1, 0.55);
       mist.color2 = new Color4(0.65, 0.9, 1, 0.3);
       mist.colorDead = new Color4(1, 1, 1, 0);
       mist.minSize = 0.65;
-      mist.maxSize = 1.75;
+      mist.maxSize = 1.7;
       mist.emitRate = 20;
       mist.minLifeTime = 1.0;
       mist.maxLifeTime = 1.9;
@@ -549,60 +800,29 @@ export class WorldBuilderBabylon {
 
   public static populateMenuDiorama(
     parent: TransformNode,
+    groundMats: ThemeGroundMats,
     propMats: WorldPropMats,
     scene: Scene,
   ): { foamRings: Mesh[]; wfFoamMat: PBRMaterial } {
-    // Menü adasının kenarlarında gerçek 3D meyveli & yapraklı ağaçlar, çitler, çiçekler, mantarlar!
-    this.placeTree(parent, new Vector3(-4.5, 0.24, 2.3), 5.0, 'meadow', 101, scene);
-    this.placeTree(parent, new Vector3(4.5, 0.24, 2.3), 5.3, 'meadow', 202, scene);
-    this.placeTree(parent, new Vector3(-5.6, 0.12, 0.2), 3.6, 'meadow', 303, scene);
-
-    for (const [bx, bz, sc, key] of [
-      [-3.1, 1.6, 1.1, 'bush_fruit'],
-      [3.1, 1.5, 1.15, 'bush_1'],
-      [-1.9, 2.5, 0.95, 'bush_1'],
-      [2.0, 2.5, 0.95, 'bush_fruit'],
-    ] as const) {
-      const b = AssetLoaderBabylon.instantiateSync(key, scene, parent, { targetHeight: sc });
-      if (b) b.node.position.set(bx, 0.24, bz);
-    }
-
-    // Ahşap çiftlik çitleri & yön tabelası
-    for (const fx of [-2.4, -1.1, 0.2, 1.5]) {
-      const fn = AssetLoaderBabylon.instantiateSync('fence_mid', scene, parent, {
-        targetHeight: 0.92,
-      });
-      if (fn) fn.node.position.set(fx, 0.24, 2.45);
-    }
-    const sign = AssetLoaderBabylon.instantiateSync('sign_right', scene, parent, {
-      targetHeight: 1.35,
-      rotY: Math.PI - 0.22,
-    });
+    this.buildPixarTree(parent, new Vector3(-4.6, 0.2, 2.5), 4.9, groundMats, 101, scene);
+    this.buildPixarTree(parent, new Vector3(4.6, 0.2, 2.6), 5.2, groundMats, 202, scene);
+    this.buildBushCluster(parent, new Vector3(-3.3, 0.22, 1.5), 1.0, groundMats, scene);
+    this.buildBushCluster(parent, new Vector3(3.4, 0.22, 1.5), 1.0, groundMats, scene);
+    this.buildWoodenFence(parent, -2.1, 0.22, 2.6, 7, groundMats, scene);
+    const sign = AssetLoaderBabylon.instantiateSync('sign_right', scene, parent, { targetHeight: 1.32, rotY: Math.PI - 0.22 });
     if (sign) sign.node.position.set(3.55, 0.24, 0.9);
 
-    // Gerçek 3D çiçekler, çimen tutamları, mantarlar, saman balyası!
-    const hay = AssetLoaderBabylon.instantiateSync('farm_hay', scene, parent, { targetHeight: 0.8 });
-    if (hay) hay.node.position.set(-3.55, 0.24, -0.45);
+    const foliage = new FoliageInstancer(parent, scene);
+    foliage.addFlowerCluster(new Vector3(-3.2, 0.26, -1.2), 11);
+    foliage.addFlowerCluster(new Vector3(3.2, 0.26, -1.0), 22);
+    foliage.addFlowerCluster(new Vector3(-0.8, 0.26, -2.1), 33);
+    foliage.addFlowerCluster(new Vector3(1.1, 0.26, -2.0), 44);
+    foliage.addGrassTufts(0, 0.24, 9.6, 5.2, 55);
+    foliage.flush();
 
-    for (const [fx, fz, k, h] of [
-      [-2.9, -1.2, 'flowers', 0.55],
-      [2.9, -1.1, 'flowers', 0.58],
-      [-0.8, -1.9, 'flowers', 0.52],
-      [1.1, -1.85, 'flowers', 0.56],
-      [-2.0, -1.5, 'grass_2', 0.45],
-      [2.0, -1.4, 'grass_1', 0.45],
-      [-3.8, 0.4, 'mushroom', 0.58],
-      [3.7, 0.4, 'mushroom', 0.52],
-      [0.1, -2.2, 'grass_2', 0.42],
-    ] as const) {
-      const obj = AssetLoaderBabylon.instantiateSync(k, scene, parent, { targetHeight: h });
-      if (obj) obj.node.position.set(fx, 0.24, fz);
-    }
-
-    // Gerçek 3D pamuk bulutlar
-    this.placeCloud(parent, new Vector3(-8.5, 7.6, 22), 1.35, 0, scene);
-    this.placeCloud(parent, new Vector3(8.2, 7.2, 24), 1.45, 1, scene);
-    this.placeCloud(parent, new Vector3(0, 9.6, 28), 1.15, 0, scene);
+    this.placeCloud(parent, new Vector3(-8.5, 7.6, 22), 1.3, 0, scene);
+    this.placeCloud(parent, new Vector3(8.2, 7.2, 24), 1.4, 1, scene);
+    this.placeCloud(parent, new Vector3(0, 9.6, 28), 1.1, 0, scene);
 
     const wfFoamMat = propMats.waterfall.clone('menu_wf_foam');
     if (wfFoamMat.albedoTexture) {
@@ -615,18 +835,10 @@ export class WorldBuilderBabylon {
     wfFoamMat.alpha = 0.55;
 
     const foamRings: Mesh[] = [];
-    const menuGroundMats = TexturesBabylon.createThemeGround(scene, 'meadow');
-    // Arka plan FarmVille yüzen şelaleli adalar (değirmen SuperEva başlığının altında temiz görünür!)
-    const f1 = this.buildFarmIsland(
-      parent, 0.3, 1.35, 19, 8.2, 4.8, 'meadow', menuGroundMats, propMats, wfFoamMat, true, 'mill', 777, scene,
-    );
+    const f1 = this.buildConceptIsland(parent, 0.3, 2.1, 19, 3.6, 5.0, groundMats, propMats, wfFoamMat, true, true, 777, scene);
     if (f1.foamRing) foamRings.push(f1.foamRing);
-    this.buildFarmIsland(
-      parent, -11.2, 2.2, 21, 7.4, 4.4, 'meadow', menuGroundMats, propMats, wfFoamMat, false, 'house', 888, scene,
-    );
-    const f3 = this.buildFarmIsland(
-      parent, 11.4, 2.4, 22, 7.4, 4.6, 'meadow', menuGroundMats, propMats, wfFoamMat, true, 'well', 999, scene,
-    );
+    this.buildConceptIsland(parent, -10.8, 2.4, 21, 3.0, 4.0, groundMats, propMats, wfFoamMat, false, false, 888, scene);
+    const f3 = this.buildConceptIsland(parent, 11.4, 2.8, 23, 3.2, 4.4, groundMats, propMats, wfFoamMat, true, true, 999, scene);
     if (f3.foamRing) foamRings.push(f3.foamRing);
 
     return { foamRings, wfFoamMat };
@@ -634,15 +846,25 @@ export class WorldBuilderBabylon {
 
   public static buildPowerUpMesh(type: PowerUpType, scene: Scene): TransformNode {
     const n = new TransformNode(`pu_${type}_${Math.random()}`, scene);
-    const key: WorldAssetKey = type === 'star_power' ? 'star' : type === 'shield' ? 'gem_blue' : 'heart';
-    const inst = AssetLoaderBabylon.instantiateSync(key, scene, n, {
-      targetHeight: 0.92,
-      alignBottom: false,
-      emissiveBoost: 0.42,
-    });
-    if (!inst) {
-      const s = MeshBuilder.CreatePolyhedron(`pu_fb_${type}`, { type: 1, size: 0.48 }, scene);
-      s.parent = n;
+    if (type === 'star_power') {
+      const m = new PBRMaterial(`pm_star_${Math.random()}`, scene);
+      m.albedoColor = Color3.FromHexString('#ffd43b');
+      m.emissiveColor = Color3.FromHexString('#f59e0b');
+      m.metallic = 0.8;
+      m.roughness = 0.16;
+      this.createStarMesh('pu_star', 0.55, m, scene).parent = n;
+    } else if (type === 'shield') {
+      const inst = AssetLoaderBabylon.instantiateSync('gem_blue', scene, n, { targetHeight: 0.9, alignBottom: false, emissiveBoost: 0.45 });
+      if (!inst) {
+        const g = MeshBuilder.CreatePolyhedron('pu_sh', { type: 1, size: 0.48 }, scene);
+        g.parent = n;
+      }
+    } else {
+      const inst = AssetLoaderBabylon.instantiateSync('heart', scene, n, { targetHeight: 0.88, alignBottom: false, emissiveBoost: 0.4 });
+      if (!inst) {
+        const s = MeshBuilder.CreateSphere('pu_ht', { diameter: 0.65 }, scene);
+        s.parent = n;
+      }
     }
     const pl = new PointLight('pu_l', Vector3.Zero(), scene);
     pl.diffuse = Color3.FromHexString(type === 'star_power' ? '#facc15' : type === 'shield' ? '#22d3ee' : '#fb7185');
@@ -652,12 +874,15 @@ export class WorldBuilderBabylon {
     return n;
   }
 
-  public static async buildLevel(level: LevelData, scene: Scene): Promise<BuiltWorldBabylon> {
+  public static async buildLevel(
+    level: LevelData,
+    scene: Scene,
+    isMobile = false,
+  ): Promise<BuiltWorldBabylon> {
     const theme = level.theme;
     const rand = seededRand(level.id * 997 + 13);
     const root = new TransformNode(`world_${level.id}`, scene);
 
-    // 1. Gerçek 3D GLB varlık paketini tek seferde paralel önyükle!
     await this.preloadLevelPack(scene);
     this.applyPixarSky(scene, theme.id);
 
@@ -667,28 +892,29 @@ export class WorldBuilderBabylon {
       theme.id === 'castle' ? '#fbcfe8' : theme.id === 'cave' ? '#bae6fd' : '#e6f4ff',
     );
     hemi.groundColor = Color3.FromHexString(
-      theme.id === 'meadow' ? '#48962e' : theme.id === 'cave' ? '#1e3a8a' : '#3b1d70',
+      theme.id === 'meadow' ? '#4fa62e' : theme.id === 'cave' ? '#1e3a8a' : '#3b1d70',
     );
 
     const sunLight = new DirectionalLight('sun', new Vector3(-0.35, -0.78, 0.48), scene);
     sunLight.position = new Vector3(12, 26, -16);
-    sunLight.intensity = theme.id === 'cave' ? 1.25 : theme.id === 'castle' ? 1.45 : 1.75;
+    sunLight.intensity = theme.id === 'cave' ? 1.25 : theme.id === 'castle' ? 1.45 : 1.78;
     sunLight.diffuse = Color3.FromHexString('#fff4d6');
     sunLight.shadowMinZ = 1;
     sunLight.shadowMaxZ = 70;
 
-    const shadowGen = new ShadowGenerator(2048, sunLight);
+    const shadowGen = new ShadowGenerator(isMobile ? 1024 : 2048, sunLight);
     shadowGen.usePercentageCloserFiltering = true;
-    shadowGen.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+    shadowGen.filteringQuality = isMobile ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
     shadowGen.bias = 0.0008;
     shadowGen.normalBias = 0.025;
 
-    const glow = new GlowLayer('glow', scene, { blurKernelSize: 32, mainTextureFixedSize: 512 });
-    glow.intensity = theme.id === 'cave' ? 0.65 : 0.4;
+    const glow = new GlowLayer('glow', scene, { blurKernelSize: isMobile ? 24 : 32, mainTextureFixedSize: isMobile ? 256 : 512 });
+    glow.intensity = theme.id === 'cave' ? 0.65 : 0.42;
 
     const groundMats = TexturesBabylon.createThemeGround(scene, theme.id);
     const propMats = TexturesBabylon.createPropMaterials(scene);
     const worldM = level.worldWidth * WORLD_SCALE;
+    const foliage = new FoliageInstancer(root, scene);
 
     const torchLights: PointLight[] = [];
     const waterfallMats: PBRMaterial[] = [propMats.waterfall];
@@ -709,27 +935,28 @@ export class WorldBuilderBabylon {
     wfFoamMat.alpha = 0.52;
     waterfallFoamMats.push(wfFoamMat);
 
-    // 2. Gerçek 3D bulutlar
+    // 1. Bulutlar
     if (theme.id === 'meadow' || theme.id === 'sky') {
       for (let x = -12; x < worldM + 25; x += 22) {
-        const cl = this.placeCloud(
-          root,
-          new Vector3(x + (rand() - 0.5) * 6, 10.6 + rand() * 3.8, 22 + rand() * 12),
-          0.95 + rand() * 0.55,
-          Math.floor(rand() * 2) as 0 | 1,
-          scene,
+        clouds.push(
+          this.placeCloud(
+            root,
+            new Vector3(x + (rand() - 0.5) * 6, 10.6 + rand() * 3.8, 22 + rand() * 12),
+            0.95 + rand() * 0.55,
+            Math.floor(rand() * 2) as 0 | 1,
+            scene,
+          ),
         );
-        clouds.push(cl);
       }
     }
 
-    // 3. Uzak göl & güneşli tepeler (SU KESİNLİKLE z >= +9 arkasında!)
+    // 2. Uzak göl & güneşli tepeler (SU KESİNLİKLE z >= +9 arkasında!)
     if (theme.id !== 'castle') {
       const lakeMat = new PBRMaterial('valley_lake', scene);
-      lakeMat.albedoColor = Color3.FromHexString(theme.id === 'cave' ? '#0284c7' : '#0ea5e9');
-      lakeMat.emissiveColor = Color3.FromHexString(theme.id === 'cave' ? '#082f49' : '#0369a1');
-      lakeMat.roughness = 0.18;
-      lakeMat.metallic = 0.2;
+      lakeMat.albedoColor = Color3.FromHexString(theme.id === 'cave' ? '#0284c7' : '#29b6f6');
+      lakeMat.emissiveColor = Color3.FromHexString(theme.id === 'cave' ? '#082f49' : '#0288d1');
+      lakeMat.roughness = 0.16;
+      lakeMat.metallic = 0.18;
       lakeMat.alpha = 0.92;
       const lake = MeshBuilder.CreateBox('valley_river', { width: worldM + 120, height: 0.9, depth: 50 }, scene);
       lake.position.set(worldM * 0.5, -2.4, 34);
@@ -745,34 +972,29 @@ export class WorldBuilderBabylon {
       }
     }
 
-    // Arka plan FarmVille yüzen şelaleli adaları!
-    const farmCycle: ('mill' | 'house' | 'well' | 'none')[] = ['mill', 'house', 'well', 'none'];
-    let islIdx = 0;
-    for (let x = 14; x < worldM + 20; x += 22) {
-      const hasWf = (theme.id === 'meadow' || theme.id === 'sky') && islIdx % 2 === 0;
-      const builtIsl = this.buildFarmIsland(
+    for (let x = 13; x < worldM + 20; x += 21) {
+      const hasWf = (theme.id === 'meadow' || theme.id === 'sky') && Math.floor(x) % 42 < 21;
+      const builtIsl = this.buildConceptIsland(
         root,
         x + (rand() - 0.5) * 4,
-        4.4 + rand() * 2.0,
-        17 + rand() * 10,
-        7.8 + rand() * 2.5,
-        4.6 + rand() * 2.2,
-        theme.id,
+        4.8 + rand() * 2.4,
+        16 + rand() * 11,
+        3.2 + rand() * 2.0,
+        4.6 + rand() * 2.8,
         groundMats,
         propMats,
         wfFoamMat,
         hasWf,
-        theme.id === 'meadow' ? farmCycle[islIdx % farmCycle.length] : 'none',
+        theme.id === 'meadow',
         Math.floor(x * 13 + 7),
         scene,
       );
-      islIdx += 1;
       if (builtIsl.mist) particleSystems.push(builtIsl.mist);
       if (builtIsl.foamRing) foamRings.push(builtIsl.foamRing);
     }
 
-    // Güneş tozu partikülleri
-    const motes = new ParticleSystem('sun_motes', 80, scene);
+    // Güneş parıltıları
+    const motes = new ParticleSystem('sun_motes', isMobile ? 40 : 80, scene);
     motes.emitter = new Vector3(worldM * 0.5, 5.5, -1);
     motes.minEmitBox = new Vector3(-worldM * 0.55, -3, -2);
     motes.maxEmitBox = new Vector3(worldM * 0.55, 6, 8);
@@ -786,7 +1008,7 @@ export class WorldBuilderBabylon {
     motes.colorDead = new Color4(1, 1, 1, 0);
     motes.minSize = 0.06;
     motes.maxSize = 0.16;
-    motes.emitRate = 12;
+    motes.emitRate = isMobile ? 8 : 12;
     motes.minLifeTime = 4.0;
     motes.maxLifeTime = 7.0;
     motes.direction1 = new Vector3(-0.3, 0.15, -0.2);
@@ -813,7 +1035,7 @@ export class WorldBuilderBabylon {
       }
     }
 
-    // 4. Oynanabilir Gerçek Sculpted 3D Platformlar (Physics solids AABB %100 aynı!)
+    // 3. Oynanabilir Konsept A Platformları (Sıcak Karamel Uçurum + Kalın Bahar Çimeni + Terakota Tuğla Bordür!)
     const solids: SolidRect3D[] = [];
     for (const p of level.platforms) {
       const w = p.width * WORLD_SCALE;
@@ -822,7 +1044,6 @@ export class WorldBuilderBabylon {
       const topY = pxToY(p.y);
 
       if (p.style === 'ledge') {
-        // Sağlam Poly Haven ahşap güverte + yan korkuluk direkleri (içi boş görünmez!)
         const plank = MeshBuilder.CreateBox(
           `bridge_${p.x}`,
           { width: w, height: h, depth: PLATFORM_DEPTH * 0.92 },
@@ -842,98 +1063,82 @@ export class WorldBuilderBabylon {
         rail.position.set(cx, topY - h + 0.08, 0);
         rail.material = groundMats.brickTrim;
         rail.parent = root;
-        for (const sx of [-w / 2 + 0.3, 0, w / 2 - 0.3]) {
-          const post = AssetLoaderBabylon.instantiateSync('fence_mid', scene, root, {
-            targetHeight: 0.72,
-          });
-          if (post) post.node.position.set(cx + sx, topY, PLATFORM_DEPTH * 0.42);
+        for (const sx of [-w / 2 + 0.35, w / 2 - 0.35]) {
+          const post = MeshBuilder.CreateBox(`bpost_${p.x}_${sx}`, { width: 0.3, height: 0.85, depth: 0.3 }, scene);
+          post.position.set(cx + sx, topY + 0.42, PLATFORM_DEPTH * 0.42);
+          post.material = groundMats.bridgeWood;
+          post.parent = root;
         }
       } else {
-        // Gerçek Poly Haven 1K PBR kaya uçurum gövdesi (aşağı y=-20'ye kadar sağlam iner!)
         const visualH = topY + 20;
         const visualCy = topY - visualH / 2;
-        const body = MeshBuilder.CreateBox(
-          `plat_${p.x}`,
-          { width: w, height: visualH, depth: PLATFORM_DEPTH },
-          scene,
-        );
+        const body = MeshBuilder.CreateBox(`plat_${p.x}`, { width: w, height: visualH, depth: PLATFORM_DEPTH }, scene);
         body.position.set(cx, visualCy, 0);
-        this.applyTriPlanarBoxUVs(body, w, visualH, PLATFORM_DEPTH, 4.8);
+        this.applyTriPlanarBoxUVs(body, w, visualH, PLATFORM_DEPTH, 4.6);
         body.material = groundMats.body;
         body.alwaysSelectAsActiveMesh = true;
         body.receiveShadows = true;
         body.parent = root;
 
-        // Gerçek Poly Haven 1K PBR çimen üst şapka
-        const crustH = 0.52;
+        const crustH = 0.56;
         const crust = MeshBuilder.CreateBox(
           `crust_${p.x}`,
-          { width: w + 0.24, height: crustH, depth: PLATFORM_DEPTH + 0.34 },
+          { width: w + 0.28, height: crustH, depth: PLATFORM_DEPTH + 0.36 },
           scene,
         );
-        crust.position.set(cx, topY - crustH / 2 + 0.05, 0);
-        this.applyTriPlanarBoxUVs(crust, w + 0.24, crustH, PLATFORM_DEPTH + 0.34, 3.6);
+        crust.position.set(cx, topY - crustH / 2 + 0.06, 0);
+        this.applyTriPlanarBoxUVs(crust, w + 0.28, crustH, PLATFORM_DEPTH + 0.36, 3.8);
         crust.material = groundMats.top;
         crust.receiveShadows = true;
         crust.parent = root;
         shadowGen.addShadowCaster(crust, false);
 
-        // Ön uçurum yüzüne sıcak kumtaşı renkli sculpted 3D kaya çıkıntıları (çimene taşmaz!)
-        for (let rx = -w * 0.4; rx <= w * 0.4; rx += 6.2) {
-          const rkKey: WorldAssetKey = rand() > 0.5 ? 'rock_moss_1' : 'rock_moss_2';
-          const rk = AssetLoaderBabylon.instantiateSync(rkKey, scene, root, {
-            targetHeight: 1.2 + rand() * 0.55,
-            rotY: rand() * Math.PI * 2,
-            tintHex: theme.id === 'meadow' ? '#b07b4d' : theme.id === 'cave' ? '#3d5185' : '#6b5882',
-          });
-          if (rk) rk.node.position.set(cx + rx, topY - 2.65 - rand() * 1.4, -PLATFORM_DEPTH * 0.42);
-        }
-
-        // Gerçek 3D sculpted ağaçlar, meyveli çalılar, çitler, tabela, çiçekler, mantarlar!
-        if (theme.id === 'meadow' || theme.id === 'sky') {
-          if (w >= 8) {
-            this.placeTree(
-              root,
-              new Vector3(cx - w * 0.34, topY, PLATFORM_DEPTH * 0.58 + 0.8),
-              6.6 + rand() * 1.4,
-              theme.id,
-              Math.floor(cx * 11 + 3),
-              scene,
-              shadowGen,
-            );
-            this.placeTree(
-              root,
-              new Vector3(cx + w * 0.34, topY, PLATFORM_DEPTH * 0.58 + 0.9),
-              6.2 + rand() * 1.4,
-              theme.id,
-              Math.floor(cx * 17 + 5),
-              scene,
-              shadowGen,
-            );
-            // Modüler gerçek 3D çiftlik çitleri
-            for (let fi = 0; fi < 3; fi += 1) {
-              const fn = AssetLoaderBabylon.instantiateSync('fence_mid', scene, root, { targetHeight: 0.95 });
-              if (fn) fn.node.position.set(cx - 2.6 + fi * 1.55, topY, PLATFORM_DEPTH * 0.46);
-            }
-            if (p.x === 0) {
-              const sign = AssetLoaderBabylon.instantiateSync('sign_right', scene, root, { targetHeight: 1.38, rotY: Math.PI });
-              if (sign) sign.node.position.set(cx - w * 0.44, topY, PLATFORM_DEPTH * 0.42);
-              const hay = AssetLoaderBabylon.instantiateSync('farm_hay', scene, root, { targetHeight: 0.85 });
-              if (hay) hay.node.position.set(cx - w * 0.24, topY, PLATFORM_DEPTH * 0.4);
+        // Konsept A köşe terakota tuğla bordürleri!
+        if (theme.id === 'meadow' && w >= 6) {
+          for (let bx = -w * 0.46; bx <= w * 0.46; bx += 0.92) {
+            if (Math.abs(bx) > w * 0.3) {
+              const br = MeshBuilder.CreateBox('trim_br', { width: 0.86, height: 0.42, depth: 0.5 }, scene);
+              br.position.set(cx + bx, topY - 0.16, -PLATFORM_DEPTH * 0.52);
+              br.material = groundMats.brickTrim;
+              br.parent = root;
             }
           }
-          for (let ox = -w * 0.42; ox <= w * 0.42; ox += 3.6) {
-            const decoKey: WorldAssetKey = rand() > 0.4 ? 'flowers' : 'mushroom';
-            const d = AssetLoaderBabylon.instantiateSync(decoKey, scene, root, {
-              targetHeight: decoKey === 'flowers' ? 0.62 : 0.6,
-              rotY: rand() * Math.PI * 2,
-            });
-            if (d) d.node.position.set(cx + ox, topY, -PLATFORM_DEPTH * 0.34 + (rand() - 0.5) * 0.45);
+        }
 
+        if (theme.id === 'meadow' || theme.id === 'sky') {
+          if (w >= 9) {
+            this.buildPixarTree(
+              root,
+              new Vector3(cx - w * 0.38, topY, PLATFORM_DEPTH * 0.6 + 0.9),
+              6.6 + rand() * 1.4,
+              groundMats,
+              Math.floor(cx * 11),
+              scene,
+              shadowGen,
+            );
+            this.buildPixarTree(
+              root,
+              new Vector3(cx + w * 0.36, topY, PLATFORM_DEPTH * 0.6 + 1.0),
+              6.2 + rand() * 1.2,
+              groundMats,
+              Math.floor(cx * 17),
+              scene,
+              shadowGen,
+            );
+            this.buildWoodenFence(root, cx - 2.2, topY, PLATFORM_DEPTH * 0.46, 6, groundMats, scene);
+            if (p.x === 0) {
+              const sign = AssetLoaderBabylon.instantiateSync('sign_right', scene, root, { targetHeight: 1.35, rotY: Math.PI });
+              if (sign) sign.node.position.set(cx - w * 0.44, topY, PLATFORM_DEPTH * 0.42);
+            }
+          }
+          foliage.addGrassTufts(cx, topY + 0.02, w, PLATFORM_DEPTH, Math.floor(cx * 29 + 3));
+          for (let ox = -w * 0.42; ox <= w * 0.42; ox += 3.2) {
+            foliage.addFlowerCluster(
+              new Vector3(cx + ox, topY + 0.04, -PLATFORM_DEPTH * 0.4),
+              Math.floor((cx + ox) * 13 + 5),
+            );
             if (rand() > 0.5) {
-              const bKey: WorldAssetKey = rand() > 0.45 ? 'bush_fruit' : 'bush_1';
-              const b = AssetLoaderBabylon.instantiateSync(bKey, scene, root, { targetHeight: 1.05 + rand() * 0.25 });
-              if (b) b.node.position.set(cx + ox + 0.9, topY, PLATFORM_DEPTH * 0.46);
+              this.buildBushCluster(root, new Vector3(cx + ox + 1.1, topY - 0.02, PLATFORM_DEPTH * 0.44), 0.85 + rand() * 0.28, groundMats, scene);
             }
           }
         }
@@ -947,57 +1152,28 @@ export class WorldBuilderBabylon {
       });
     }
 
-    // 5. Kırılabilir Hazine Sandıkları (`crystal_cube.glb`) & Tuğla Bloklar (`brick_block.glb`)!
+    // 4. Konsept A Altın Çerçeveli Mor Ametist Hazine Küpleri & Rün Blokları!
     const breakables: BreakableBlock3D[] = [];
     for (const b of level.breakableBricks) {
       const bx = pxToX(b.x + 22);
       const by = pxToY(b.y + 22);
-      const hitMesh = MeshBuilder.CreateBox(`blk_hit_${b.x}_${b.y}`, { width: 0.96, height: 0.96, depth: 1.0 }, scene);
-      hitMesh.position.set(bx, by, 0);
-      hitMesh.isVisible = false;
-      hitMesh.parent = root;
-
-      let visual: TransformNode | undefined;
+      let mesh: Mesh;
       if (b.hasStar) {
-        const chest = AssetLoaderBabylon.instantiateSync('crystal_cube', scene, root, {
-          targetHeight: 0.95,
-          alignBottom: false,
-          shadowGen,
-          glow,
-        });
-        if (chest) {
-          chest.node.position.set(bx, by, 0);
-          const gem = AssetLoaderBabylon.instantiateSync('gem_pink', scene, chest.node, {
-            targetHeight: 0.52,
-            alignBottom: false,
-            glow,
-            emissiveBoost: 0.65,
-          });
-          if (gem) gem.node.position.set(0, 0.78, 0);
-          visual = chest.node;
-        }
+        mesh = this.buildTreasureCube(root, new Vector3(bx, by, 0), 0.96, propMats, scene, shadowGen);
+        glow.addIncludedOnlyMesh(mesh);
       } else {
-        const brk = AssetLoaderBabylon.instantiateSync('brick_block', scene, root, {
-          targetWidth: 0.98,
-          targetHeight: 0.98,
-          targetDepth: 1.02,
-          alignBottom: false,
-          shadowGen,
-        });
-        if (brk) {
-          brk.node.position.set(bx, by, 0);
-          visual = brk.node;
-        }
+        mesh = MeshBuilder.CreateBox(`blk_${b.x}_${b.y}`, { width: 0.96, height: 0.96, depth: 1.08 }, scene);
+        mesh.position.set(bx, by, 0);
+        mesh.material = propMats.runeBlock;
+        mesh.receiveShadows = true;
+        mesh.parent = root;
+        shadowGen.addShadowCaster(mesh, false);
+        glow.addIncludedOnlyMesh(mesh);
       }
-      if (!visual) {
-        hitMesh.isVisible = true;
-        hitMesh.material = b.hasStar ? propMats.starCubeCore : propMats.runeBlock;
-        glow.addIncludedOnlyMesh(hitMesh);
-      }
-      breakables.push({ mesh: hitMesh, visual, x: bx, y: by, size: 0.96, hasStar: Boolean(b.hasStar), broken: false });
+      breakables.push({ mesh, x: bx, y: by, size: 0.96, hasStar: Boolean(b.hasStar), broken: false });
     }
 
-    // 6. Gerçek 3D Hareketli Platformlar (`moving_platform.glb`)
+    // 5. Hareketli Bal Meşesi & Terakota Asansör Platformları
     const movingPlatforms: MovingPlatform3D[] = [];
     for (const mp of level.movingPlatforms) {
       const w = mp.width * WORLD_SCALE;
@@ -1007,18 +1183,15 @@ export class WorldBuilderBabylon {
       const node = new TransformNode(`mp_${mp.x}`, scene);
       node.position.set(ox, oy, 0);
       node.parent = root;
-      const inst = AssetLoaderBabylon.instantiateSync('moving_platform', scene, node, {
-        targetWidth: w,
-        targetHeight: 0.75,
-        targetDepth: 2.5,
-        alignBottom: false,
-        shadowGen,
-      });
-      if (!inst) {
-        const deck = MeshBuilder.CreateBox(`mpd_${mp.x}`, { width: w, height: h, depth: 2.5 }, scene);
-        deck.material = groundMats.bridgeWood;
-        deck.parent = node;
-      }
+      const deck = MeshBuilder.CreateBox(`mpd_${mp.x}`, { width: w, height: h, depth: 2.6 }, scene);
+      deck.material = groundMats.bridgeWood;
+      deck.receiveShadows = true;
+      deck.parent = node;
+      shadowGen.addShadowCaster(deck, false);
+      const trim = MeshBuilder.CreateBox(`mpt_${mp.x}`, { width: w + 0.16, height: 0.18, depth: 2.76 }, scene);
+      trim.position.y = -0.22;
+      trim.material = groundMats.brickTrim;
+      trim.parent = node;
       movingPlatforms.push({
         node,
         def: mp,
@@ -1034,7 +1207,7 @@ export class WorldBuilderBabylon {
       });
     }
 
-    // 7. Çöken Platformlar
+    // 6. Çöken Platformlar
     const crumblePlatforms: CrumblePlatform3D[] = [];
     for (const cp of level.crumblePlatforms) {
       const w = (cp.width ?? 110) * WORLD_SCALE;
@@ -1058,31 +1231,14 @@ export class WorldBuilderBabylon {
       });
     }
 
-    // 8. Gerçek 3D Animasyonlu Zıplatma Yay Pedi (`spring.glb` / `Bouncer.glb`)!
+    // 7. Konsept A Pembe-Altın Yıldızlı Metal Yaylı Zıplatma Pedleri!
     const bouncePads: BouncePad3D[] = level.bouncePads.map((bp) => {
       const bx = pxToX(bp.x);
       const by = pxToY(bp.y);
-      const node = new TransformNode(`bp_${bx}`, scene);
-      node.position.set(bx, by, 0);
-      node.parent = root;
-      const dummyCushion = MeshBuilder.CreateCylinder(`bpc_${bx}`, { diameter: 0.1, height: 0.1 }, scene);
-      dummyCushion.isVisible = false;
-      dummyCushion.parent = node;
-
-      const glb = AssetLoaderBabylon.instantiateSync('spring', scene, node, {
-        targetHeight: 0.78,
-        shadowGen,
-        playAnim: ['Idle'],
-      });
-      if (!glb) {
-        dummyCushion.isVisible = true;
-        dummyCushion.scaling.set(14, 2, 14);
-        dummyCushion.position.y = 0.4;
-        dummyCushion.material = propMats.bouncePad;
-      }
+      const built = this.buildSpringBouncePad(root, bx, by, propMats, scene);
       return {
-        node,
-        cushion: dummyCushion,
+        node: built.node,
+        cushion: built.cushion,
         x: bx,
         y: by,
         power: Math.abs(bp.power ?? -780) * WORLD_SCALE * 1.15,
@@ -1090,7 +1246,7 @@ export class WorldBuilderBabylon {
       };
     });
 
-    // 9. Hız Halkaları
+    // 8. Hız Halkaları
     const speedRings: SpeedRing3D[] = [];
     for (const sr of level.speedRings) {
       const sx = pxToX(sr.x);
@@ -1098,18 +1254,14 @@ export class WorldBuilderBabylon {
       const node = new TransformNode(`sr_${sr.x}`, scene);
       node.position.set(sx, sy, 0);
       node.parent = root;
-      const ring = MeshBuilder.CreateTorus(
-        `srr_${sr.x}`,
-        { diameter: 1.75, thickness: 0.24, tessellation: 28 },
-        scene,
-      );
+      const ring = MeshBuilder.CreateTorus(`srr_${sr.x}`, { diameter: 1.75, thickness: 0.24, tessellation: 28 }, scene);
       ring.material = propMats.hoverGlow;
       ring.parent = node;
       glow.addIncludedOnlyMesh(ring);
       speedRings.push({ node, x: sx, y: sy, collected: false });
     }
 
-    // 10. Gerçek 3D Güçlendirmeler (`star`, `gem_blue`, `heart`)
+    // 9. Güçlendirmeler
     const powerUps: PowerUp3D[] = [];
     for (const pu of level.powerUps) {
       const px = pxToX(pu.x);
@@ -1123,29 +1275,17 @@ export class WorldBuilderBabylon {
       powerUps.push({ node, x: px, y: py, originY: py, type: pu.type, collected: false });
     }
 
-    // 11. Gerçek 3D Sculpted Altın Yıldızlar (`star.glb`)!
+    // 10. Konsept A Kabartmalı 3D Altın 5 Köşeli Yıldızlar!
     const coins: Coin3D[] = [];
     for (const c of level.coins) {
       const cx = pxToX(c.x);
       const cy = pxToY(c.y);
-      const pivot = MeshBuilder.CreateBox(`star_p_${c.x}_${c.y}`, { size: 0.01 }, scene);
-      pivot.isVisible = false;
-      pivot.position.set(cx, cy, 0);
-      pivot.parent = root;
-      const inst = AssetLoaderBabylon.instantiateSync('star', scene, pivot, {
-        targetHeight: 0.78,
-        alignBottom: false,
-        glow,
-        tintHex: '#ffd43b',
-        emissiveBoost: 0.45,
-      });
-      if (!inst) {
-        pivot.isVisible = true;
-        pivot.scaling.set(45, 45, 45);
-        pivot.material = propMats.goldCoin;
-      }
+      const mesh = this.createStarMesh(`star_${c.x}_${c.y}`, 0.4, propMats.goldCoin, scene);
+      mesh.position.set(cx, cy, 0);
+      mesh.parent = root;
+      glow.addIncludedOnlyMesh(mesh);
       coins.push({
-        mesh: pivot,
+        mesh,
         x: cx,
         y: cy,
         originY: cy,
@@ -1155,7 +1295,7 @@ export class WorldBuilderBabylon {
       });
     }
 
-    // 12. Gerçek 3D Dikenler (`spikes.glb`)
+    // 11. Dikenler
     const hazards: Hazard3D[] = [];
     for (const hz of level.hazards) {
       const hx = pxToX(hz.x);
@@ -1167,23 +1307,18 @@ export class WorldBuilderBabylon {
         targetHeight: 0.85,
         targetDepth: 1.0,
       });
-      if (sp) {
-        sp.node.position.set(hx + w * 0.5, hy, 0);
-      }
+      if (sp) sp.node.position.set(hx + w * 0.5, hy, 0);
       hazards.push({ minX: hx, maxX: hx + w, minY: hy, maxY: hy + 0.85 });
     }
 
-    // 13. Kontrol Noktaları (`crystal_1.glb` + `rock_moss_1.glb`)
-    const checkpoints: Checkpoint3D[] = level.checkpoints.map((cp) => {
-      const builtCp = this.buildCheckpoint(root, cp, scene, glow);
-      return builtCp;
-    });
+    // 12. Kontrol Noktaları
+    const checkpoints: Checkpoint3D[] = level.checkpoints.map((cp) => this.buildCheckpoint(root, cp, scene, glow));
 
-    // 14. Gerçek 3D Animasyonlu Düşmanlar (`Crab`, `Bee`, `Slime`, `Frog`, `Wasp`) & Boss
+    // 13. Animasyonlu 3D Düşmanlar & Boss
     const enemies: Enemy3D[] = level.enemies.map((e) => this.buildEnemy(root, e, scene, shadowGen));
     const boss = level.boss ? this.buildBoss(root, level.boss, scene, shadowGen) : null;
 
-    // 15. Portal veya Felekşan (Gerçek 3D İskeletli!)
+    // 14. Portal veya Felekşan
     let portalPos: Vector3 | null = null;
     let portalVortex: Mesh | null = null;
     let princessActor: CharacterActor3D | null = null;
@@ -1194,11 +1329,7 @@ export class WorldBuilderBabylon {
       const gx = pxToX(level.goal.x);
       const gy = pxToY(level.goal.y);
       portalPos = new Vector3(gx, gy, 0);
-      const arch = MeshBuilder.CreateTorus(
-        'portal_arch',
-        { diameter: 3.1, thickness: 0.42, tessellation: 32 },
-        scene,
-      );
+      const arch = MeshBuilder.CreateTorus('portal_arch', { diameter: 3.1, thickness: 0.42, tessellation: 32 }, scene);
       arch.position.copyFrom(portalPos);
       arch.material = propMats.portalArch;
       arch.parent = root;
@@ -1231,6 +1362,8 @@ export class WorldBuilderBabylon {
         bar.parent = princessCage;
       }
     }
+
+    foliage.flush();
 
     return {
       root,
@@ -1275,11 +1408,16 @@ export class WorldBuilderBabylon {
     const node = new TransformNode(`cp_${cp.x}`, scene);
     node.position.set(x, y, 0);
     node.parent = root;
-
-    AssetLoaderBabylon.instantiateSync('rock_moss_1', scene, node, { targetHeight: 0.8 });
+    const ped = MeshBuilder.CreateCylinder(`cpp_${cp.x}`, { diameterTop: 0.9, diameterBottom: 1.25, height: 0.6, tessellation: 12 }, scene);
+    ped.position.y = 0.3;
+    const pm = new PBRMaterial(`cppm_${cp.x}`, scene);
+    pm.albedoColor = Color3.FromHexString('#d49a6a');
+    pm.roughness = 0.65;
+    ped.material = pm;
+    ped.parent = node;
 
     const crystal = MeshBuilder.CreatePolyhedron(`cpc_${cp.x}`, { type: 1, size: 0.42 }, scene);
-    crystal.position.y = 1.7;
+    crystal.position.y = 1.85;
     const cm = new PBRMaterial(`cpcm_${cp.x}`, scene);
     cm.albedoColor = Color3.FromHexString('#38bdf8');
     cm.emissiveColor = Color3.FromHexString('#0284c7');
@@ -1289,7 +1427,7 @@ export class WorldBuilderBabylon {
     crystal.parent = node;
     glow.addIncludedOnlyMesh(crystal);
 
-    const light = new PointLight(`cpl_${cp.x}`, new Vector3(0, 1.9, 0), scene);
+    const light = new PointLight(`cpl_${cp.x}`, new Vector3(0, 2.0, 0), scene);
     light.diffuse = Color3.FromHexString('#facc15');
     light.intensity = 0;
     light.range = 9;
@@ -1311,13 +1449,12 @@ export class WorldBuilderBabylon {
     node.parent = root;
 
     const modelMap: Record<string, { key: WorldAssetKey; h: number; anim: readonly string[] }> = {
-      bug: { key: 'enemy_frog', h: 0.92, anim: ['Idle', 'Walk', 'Jump'] },
+      bug: { key: 'enemy_frog', h: 0.9, anim: ['Idle', 'Walk', 'Jump'] },
       spirit: { key: 'enemy_bee', h: 0.82, anim: ['Flying', 'Idle'] },
       cloud: { key: 'enemy_wasp', h: 0.84, anim: ['Flying', 'Idle'] },
       slime: { key: 'enemy_slime', h: 0.85, anim: ['Idle', 'Walk'] },
     };
     const spec = modelMap[variant] ?? { key: 'enemy_crab', h: 0.88, anim: ['Idle', 'Walk'] };
-
     const inst = AssetLoaderBabylon.instantiateSync(spec.key, scene, node, {
       targetHeight: spec.h,
       alignBottom: false,
@@ -1326,7 +1463,7 @@ export class WorldBuilderBabylon {
       rotY: Math.PI / 2,
     });
     if (!inst) {
-      const fb = MeshBuilder.CreateSphere(`en_fb_${def.x}`, { diameter: 0.95 }, scene);
+      const fb = MeshBuilder.CreateSphere(`en_fb_${def.x}`, { diameter: 0.92 }, scene);
       fb.parent = node;
     }
 
@@ -1375,11 +1512,7 @@ export class WorldBuilderBabylon {
     crownMat.emissiveColor = Color3.FromHexString('#b45309');
     crownMat.metallic = 0.85;
     crownMat.roughness = 0.18;
-    const crown = MeshBuilder.CreateCylinder(
-      'bcrown',
-      { diameterTop: 1.32, diameterBottom: 1.0, height: 0.48, tessellation: 10 },
-      scene,
-    );
+    const crown = MeshBuilder.CreateCylinder('bcrown', { diameterTop: 1.32, diameterBottom: 1.0, height: 0.48, tessellation: 10 }, scene);
     crown.position.y = 2.65;
     crown.material = crownMat;
     crown.parent = node;

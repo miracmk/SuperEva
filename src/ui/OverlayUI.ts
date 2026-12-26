@@ -6,6 +6,7 @@ export interface OverlayCallbacks {
   onMenu: () => void;
   onToggleMute: () => void;
   onRestart: () => void;
+  onToggleTouch: () => void;
 }
 
 export class OverlayUI {
@@ -83,6 +84,7 @@ export class OverlayUI {
           <img src="./assets/characters/elis_eva.png" class="hud-avatar pink-ring" alt="Elis Eva" />
         </div>
         <div class="hud-actions">
+          <button id="hud-touch" class="icon-btn" title="Dokunmatik Kontroller">🎮</button>
           <button id="hud-mute" class="icon-btn" title="Ses Aç/Kapat [M]">🔊</button>
           <button id="hud-restart" class="icon-btn" title="Yeniden Başlat [R]">↺</button>
           <button id="hud-menu" class="icon-btn" title="Ana Menü [ESC]">☰</button>
@@ -136,7 +138,7 @@ export class OverlayUI {
         </div>
         <div class="menu-hint-pill">[M] Ses • [R] Yeniden • [ESC] Menü • ⚡ Yıldız Gücü • 🛡️ Kristal Kalkan</div>
       </div>
-      <div class="version-badge">v4.0 • Pixar 3D (Konsept A)</div>
+      <div class="version-badge">v5.0 • Konsept A + Mobil</div>
     `;
     this.root.appendChild(this.menuEl);
 
@@ -178,6 +180,7 @@ export class OverlayUI {
     this.victoryEl.querySelector('#btn-replay')?.addEventListener('click', () => callbacks.onReplay());
     this.victoryEl.querySelector('#btn-home')?.addEventListener('click', () => callbacks.onMenu());
     this.muteBtn.addEventListener('click', () => callbacks.onToggleMute());
+    this.hudEl.querySelector('#hud-touch')?.addEventListener('click', () => callbacks.onToggleTouch());
     this.hudEl.querySelector('#hud-restart')?.addEventListener('click', () => callbacks.onRestart());
     this.hudEl.querySelector('#hud-menu')?.addEventListener('click', () => callbacks.onMenu());
   }
