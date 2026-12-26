@@ -3,7 +3,7 @@ import type { LevelData } from './LevelTypes';
 export const level4: LevelData = {
   id: 4,
   name: 'Gölge Şatosu',
-  subtitle: 'Gölge Kralı’nı Yen ve Feleksan’ı Kurtar!',
+  subtitle: 'Gölge Kralı’nı Yen ve Felekşan’ı Kurtar!',
   theme: {
     id: 'castle',
     skyTop: '#1e1b4b',
@@ -17,8 +17,8 @@ export const level4: LevelData = {
   worldWidth: 7400,
   worldHeight: 720,
   spawns: {
-    mirac: { x: 90, y: 490 },
-    elis_eva: { x: 160, y: 490 },
+    mirac: { x: 90, y: 578 },
+    elis_eva: { x: 160, y: 578 },
   },
   platforms: [
     // Act 1: Dış Şato
@@ -70,14 +70,14 @@ export const level4: LevelData = {
     { x: 5760, y: 495, width: 110 },
   ],
   bouncePads: [
-    { x: 490, y: 566 },
-    { x: 1050, y: 541 },
-    { x: 1660, y: 521 },
-    { x: 3320, y: 521 },
-    { x: 4410, y: 526 },
-    { x: 5160, y: 546 },
-    { x: 6260, y: 566 },
-    { x: 7000, y: 566 },
+    { x: 490, y: 580 },
+    { x: 1050, y: 555 },
+    { x: 1660, y: 535 },
+    { x: 3320, y: 535 },
+    { x: 4410, y: 540 },
+    { x: 5160, y: 560 },
+    { x: 6260, y: 580 },
+    { x: 7000, y: 580 },
   ],
   speedRings: [
     { x: 660, y: 410 },

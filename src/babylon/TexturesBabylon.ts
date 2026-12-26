@@ -1,36 +1,35 @@
-import { Color3, DynamicTexture, StandardMaterial, Texture } from '@babylonjs/core';
+import { Color3, DynamicTexture, PBRMaterial, Texture } from '@babylonjs/core';
 import type { Scene } from '@babylonjs/core';
 import type { ThemeId } from '../levels/LevelTypes';
 
 export interface ThemeGroundMats {
-  top: StandardMaterial;
-  body: StandardMaterial;
-  bridgeWood: StandardMaterial;
-  stoneTrim: StandardMaterial;
+  top: PBRMaterial;
+  body: PBRMaterial;
+  bridgeWood: PBRMaterial;
+  stoneTrim: PBRMaterial;
+  brickTrim: PBRMaterial;
+  trunk: PBRMaterial;
+  foliageDark: PBRMaterial;
+  foliageMid: PBRMaterial;
+  foliageBright: PBRMaterial;
 }
 
 export interface WorldPropMats {
-  runeBlock: StandardMaterial;
-  starCube: StandardMaterial;
-  crumble: StandardMaterial;
-  hoverDeck: StandardMaterial;
-  hoverGlow: StandardMaterial;
-  bounceBase: StandardMaterial;
-  bouncePad: StandardMaterial;
-  goldCoin: StandardMaterial;
-  spike: StandardMaterial;
-  portalArch: StandardMaterial;
-  portalVortex: StandardMaterial;
-  waterfall: StandardMaterial;
-  sunbeam: StandardMaterial;
-}
-
-function seededRand(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
+  runeBlock: PBRMaterial;
+  starCubeFrame: PBRMaterial;
+  starCubeCore: PBRMaterial;
+  crumble: PBRMaterial;
+  hoverDeck: PBRMaterial;
+  hoverGlow: PBRMaterial;
+  bounceBase: PBRMaterial;
+  bouncePad: PBRMaterial;
+  bounceSpring: PBRMaterial;
+  goldCoin: PBRMaterial;
+  spike: PBRMaterial;
+  portalArch: PBRMaterial;
+  portalVortex: PBRMaterial;
+  waterfall: PBRMaterial;
+  waterfallFoamRing: PBRMaterial;
 }
 
 function makeDynTex(
@@ -40,10 +39,12 @@ function makeDynTex(
   draw: (ctx: CanvasRenderingContext2D, s: number) => void,
   uScale = 1,
   vScale = 1,
+  hasAlpha = false,
 ): DynamicTexture {
   const dt = new DynamicTexture(name, size, scene, true);
   const ctx = dt.getContext() as unknown as CanvasRenderingContext2D;
   draw(ctx, size);
+  dt.hasAlpha = hasAlpha;
   dt.wrapU = Texture.WRAP_ADDRESSMODE;
   dt.wrapV = Texture.WRAP_ADDRESSMODE;
   dt.uScale = uScale;
@@ -52,394 +53,305 @@ function makeDynTex(
   return dt;
 }
 
+function loadPbrMap(file: string, scene: Scene, uScale = 1, vScale = 1): Texture {
+  const tex = new Texture(`./assets/env/tex/${file}`, scene);
+  tex.wrapU = Texture.WRAP_ADDRESSMODE;
+  tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.uScale = uScale;
+  tex.vScale = vScale;
+  return tex;
+}
+
 /**
- * Konsept C (Antik Taş Kalıntılar, Ahşap Köprü, Akan Şelale, Parlayan Kristaller)
- * için yüksek çözünürlüklü 512x512 prosedürel PBR dokular.
+ * SuperEva v4.0 — Gerçek Poly Haven 1K PBR Arazi Dokuları + Canlı Pixar/FarmVille Tonlama!
+ * Çizgi/kare bloklar yerine gerçek kaya, çimen, ahşap ve kale taşı normal/roughness haritaları.
  */
 export class TexturesBabylon {
   public static createThemeGround(scene: Scene, theme: ThemeId): ThemeGroundMats {
-    const rand = seededRand(theme.charCodeAt(0) * 1009 + 77);
+    // 1. ÜST ÇİMEN / YÜZEY (Poly Haven gerçek 1K PBR doku + canlı güneşli renk!)
+    const top = new PBRMaterial(`pbr_top_${theme}`, scene);
+    if (theme === 'meadow' || theme === 'sky') {
+      top.albedoTexture = loadPbrMap('grass_diff.jpg', scene);
+      top.bumpTexture = loadPbrMap('grass_nor.jpg', scene);
+      top.bumpTexture.level = 0.85;
+      top.metallicTexture = loadPbrMap('grass_arm.jpg', scene);
+      top.useRoughnessFromMetallicTextureGreen = true;
+      top.useAmbientOcclusionFromMetallicTextureRed = true;
+      top.albedoColor = Color3.FromHexString(theme === 'sky' ? '#a7f3a0' : '#7ae84a');
+      top.emissiveColor = Color3.FromHexString('#0d2b06');
+      top.roughness = 0.82;
+    } else if (theme === 'cave') {
+      top.albedoTexture = loadPbrMap('moss_stone_diff.jpg', scene);
+      top.bumpTexture = loadPbrMap('moss_stone_nor.jpg', scene);
+      top.albedoColor = Color3.FromHexString('#38bdf8');
+      top.emissiveColor = Color3.FromHexString('#073252');
+      top.roughness = 0.38;
+    } else {
+      top.albedoTexture = loadPbrMap('castle_brick_diff.jpg', scene);
+      top.bumpTexture = loadPbrMap('castle_brick_nor.jpg', scene);
+      top.albedoColor = Color3.FromHexString('#9480b8');
+      top.roughness = 0.72;
+    }
+    top.metallic = 0.0;
+    top.environmentIntensity = 0.52;
 
-    // 1. TOP CRUST
-    const topAlbedo = makeDynTex(
-      `top_alb_${theme}`,
-      512,
-      scene,
-      (ctx, s) => {
-        if (theme === 'meadow') {
-          ctx.fillStyle = '#2d8a3e';
-          ctx.fillRect(0, 0, s, s);
-          for (let i = 0; i < 1900; i += 1) {
-            const x = rand() * s;
-            const y = rand() * s;
-            const l = 8 + rand() * 14;
-            const pick = rand();
-            ctx.strokeStyle = pick > 0.68 ? '#65d65c' : pick > 0.3 ? '#38a143' : '#1f6e2d';
-            ctx.lineWidth = 2 + rand() * 2;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x + (rand() - 0.5) * 6, y - l);
-            ctx.stroke();
-          }
-          // Küçük kır çiçekleri
-          for (let i = 0; i < 26; i += 1) {
-            ctx.fillStyle = i % 3 === 0 ? '#fef08a' : i % 3 === 1 ? '#ffffff' : '#fbcfe8';
-            ctx.beginPath();
-            ctx.arc(rand() * s, rand() * s, 3 + rand() * 2.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else if (theme === 'cave') {
-          ctx.fillStyle = '#263345';
-          ctx.fillRect(0, 0, s, s);
-          for (let i = 0; i < 360; i += 1) {
-            ctx.fillStyle = rand() > 0.86 ? '#22d3ee' : rand() > 0.45 ? '#3b4f68' : '#182230';
-            ctx.beginPath();
-            ctx.ellipse(rand() * s, rand() * s, 8 + rand() * 22, 5 + rand() * 12, rand() * 3, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else if (theme === 'sky') {
-          ctx.fillStyle = '#f8fafc';
-          ctx.fillRect(0, 0, s, s);
-          for (let i = 0; i < 160; i += 1) {
-            ctx.fillStyle = rand() > 0.5 ? '#e0f2fe' : '#ffffff';
-            ctx.beginPath();
-            ctx.arc(rand() * s, rand() * s, 14 + rand() * 30, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          // Altın tapınak çizgisi
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
-          ctx.fillRect(0, s - 28, s, 10);
-        } else {
-          ctx.fillStyle = '#334155';
-          ctx.fillRect(0, 0, s, s);
-          for (let r = 0; r < 8; r += 1) {
-            const off = (r % 2) * 32;
-            for (let c = -1; c < 5; c += 1) {
-              const v = 54 + Math.floor(rand() * 28);
-              ctx.fillStyle = `rgb(${v},${v + 5},${v + 12})`;
-              ctx.fillRect(c * 128 + off + 3, r * 64 + 3, 122, 58);
-            }
-          }
-        }
-      },
-      2,
-      1,
+    // 2. UÇURUM KAYA GÖVDESİ (Gerçek 1K PBR kaya normal map + sıcak karamel/kumtaşı tonu!)
+    const body = new PBRMaterial(`pbr_body_${theme}`, scene);
+    if (theme === 'meadow') {
+      body.albedoTexture = loadPbrMap('cliff_rock_diff.jpg', scene);
+      body.bumpTexture = loadPbrMap('cliff_rock_nor.jpg', scene);
+      body.bumpTexture.level = 1.15;
+      body.albedoColor = Color3.FromHexString('#d69a62');
+      body.emissiveColor = Color3.FromHexString('#241205');
+      body.roughness = 0.84;
+    } else if (theme === 'cave') {
+      body.albedoTexture = loadPbrMap('cliff_rock_diff.jpg', scene);
+      body.bumpTexture = loadPbrMap('cliff_rock_nor.jpg', scene);
+      body.albedoColor = Color3.FromHexString('#4a5f99');
+      body.emissiveColor = Color3.FromHexString('#0c142e');
+      body.roughness = 0.76;
+    } else if (theme === 'sky') {
+      body.albedoTexture = loadPbrMap('marble_stone_diff.jpg', scene);
+      body.bumpTexture = loadPbrMap('marble_stone_nor.jpg', scene);
+      body.albedoColor = Color3.FromHexString('#f8fafc');
+      body.emissiveColor = Color3.FromHexString('#1e293b');
+      body.roughness = 0.6;
+    } else {
+      body.albedoTexture = loadPbrMap('castle_brick_diff.jpg', scene);
+      body.bumpTexture = loadPbrMap('castle_brick_nor.jpg', scene);
+      body.albedoColor = Color3.FromHexString('#6b5882');
+      body.emissiveColor = Color3.FromHexString('#160d24');
+      body.roughness = 0.78;
+    }
+    body.metallic = 0.0;
+    body.environmentIntensity = 0.48;
+
+    // 3. BAL MEŞESİ AHŞAP KÖPRÜ & ÇİT
+    const bridgeWood = new PBRMaterial(`pbr_wood_${theme}`, scene);
+    bridgeWood.albedoTexture = loadPbrMap('wood_planks_diff.jpg', scene);
+    bridgeWood.bumpTexture = loadPbrMap('wood_planks_nor.jpg', scene);
+    bridgeWood.albedoColor = Color3.FromHexString('#e0a96d');
+    bridgeWood.metallic = 0.0;
+    bridgeWood.roughness = 0.7;
+
+    const stoneTrim = new PBRMaterial(`pbr_trim_${theme}`, scene);
+    stoneTrim.albedoTexture = loadPbrMap('moss_stone_diff.jpg', scene);
+    stoneTrim.bumpTexture = loadPbrMap('moss_stone_nor.jpg', scene);
+    stoneTrim.albedoColor = Color3.FromHexString(
+      theme === 'meadow' ? '#d4a373' : theme === 'sky' ? '#fde68a' : theme === 'cave' ? '#60a5fa' : '#9333ea',
     );
+    stoneTrim.metallic = 0.0;
+    stoneTrim.roughness = 0.72;
 
-    const topMat = new StandardMaterial(`top_mat_${theme}`, scene);
-    topMat.diffuseTexture = topAlbedo;
-    topMat.specularColor = new Color3(0.18, 0.2, 0.22);
-    topMat.roughness = theme === 'sky' ? 0.3 : 0.72;
-
-    // 2. CLIFF / ANCIENT RUIN STONE BODY (Konsept C yosunlu antik taşlar!)
-    const bodyAlbedo = makeDynTex(
-      `body_alb_${theme}`,
-      512,
-      scene,
-      (ctx, s) => {
-        if (theme === 'meadow') {
-          ctx.fillStyle = '#5c5548';
-          ctx.fillRect(0, 0, s, s);
-          // Yontulmuş antik taş bloklar
-          for (let row = 0; row < 6; row += 1) {
-            const y = row * 86;
-            const off = (row % 2) * 52;
-            for (let col = -1; col < 5; col += 1) {
-              const x = col * 128 + off;
-              const shade = 82 + Math.floor(rand() * 42);
-              ctx.fillStyle = `rgb(${shade + 14},${shade + 8},${shade - 6})`;
-              ctx.beginPath();
-              ctx.roundRect(x + 4, y + 4, 120, 78, 8);
-              ctx.fill();
-              // Üst ışık
-              ctx.fillStyle = 'rgba(255,248,220,0.16)';
-              ctx.fillRect(x + 8, y + 6, 112, 10);
-              // Çatlak / yosun
-              if (rand() > 0.45) {
-                ctx.fillStyle = 'rgba(74, 168, 72, 0.48)';
-                ctx.beginPath();
-                ctx.ellipse(x + 28 + rand() * 64, y + 10, 18 + rand() * 20, 9, 0, 0, Math.PI * 2);
-                ctx.fill();
-              }
-            }
-          }
-        } else if (theme === 'cave') {
-          ctx.fillStyle = '#141d2e';
-          ctx.fillRect(0, 0, s, s);
-          for (let i = 0; i < 420; i += 1) {
-            ctx.fillStyle = rand() > 0.9 ? '#06b6d4' : rand() > 0.45 ? '#263449' : '#0f172a';
-            ctx.beginPath();
-            ctx.roundRect(rand() * s, rand() * s, 16 + rand() * 52, 12 + rand() * 34, 6);
-            ctx.fill();
-          }
-        } else if (theme === 'sky') {
-          const g = ctx.createLinearGradient(0, 0, 0, s);
-          g.addColorStop(0, '#e2e8f0');
-          g.addColorStop(1, '#64748b');
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, s, s);
-          for (let x = 0; x < s; x += 64) {
-            ctx.fillStyle = 'rgba(255,255,255,0.28)';
-            ctx.fillRect(x, 0, 20, s);
-            ctx.fillStyle = 'rgba(15,23,42,0.14)';
-            ctx.fillRect(x + 20, 0, 12, s);
-          }
-        } else {
-          ctx.fillStyle = '#18181b';
-          ctx.fillRect(0, 0, s, s);
-          for (let r = 0; r < 8; r += 1) {
-            const off = (r % 2) * 48;
-            for (let c = -1; c < 6; c += 1) {
-              const v = 34 + Math.floor(rand() * 24);
-              ctx.fillStyle = `rgb(${v},${v + 2},${v + 8})`;
-              ctx.fillRect(c * 96 + off + 3, r * 64 + 3, 90, 58);
-              if (rand() > 0.88) {
-                ctx.strokeStyle = 'rgba(234,88,12,0.55)';
-                ctx.lineWidth = 2.5;
-                ctx.strokeRect(c * 96 + off + 3, r * 64 + 3, 90, 58);
-              }
-            }
-          }
-        }
-      },
-      2,
-      1,
+    const brickTrim = new PBRMaterial(`pbr_brick_${theme}`, scene);
+    brickTrim.albedoTexture = loadPbrMap('castle_brick_diff.jpg', scene);
+    brickTrim.albedoColor = Color3.FromHexString(
+      theme === 'meadow' ? '#c96f4a' : theme === 'sky' ? '#fbbf24' : theme === 'cave' ? '#38bdf8' : '#7e22ce',
     );
+    brickTrim.metallic = 0.05;
+    brickTrim.roughness = 0.7;
 
-    const bodyBump = makeDynTex(
-      `body_bump_${theme}`,
-      512,
-      scene,
-      (ctx, s) => {
-        ctx.fillStyle = '#505050';
-        ctx.fillRect(0, 0, s, s);
-        for (let r = 0; r < 6; r += 1) {
-          const off = (r % 2) * 52;
-          for (let c = -1; c < 5; c += 1) {
-            ctx.fillStyle = '#d4d4d4';
-            ctx.beginPath();
-            ctx.roundRect(c * 128 + off + 6, r * 86 + 6, 116, 74, 8);
-            ctx.fill();
-          }
-        }
-      },
-      2,
-      1,
+    const trunk = new PBRMaterial(`pbr_trunk_${theme}`, scene);
+    trunk.albedoColor = Color3.FromHexString(
+      theme === 'cave' ? '#312e81' : theme === 'castle' ? '#3a223d' : '#6f4222',
     );
+    trunk.metallic = 0.0;
+    trunk.roughness = 0.88;
 
-    const bodyMat = new StandardMaterial(`body_mat_${theme}`, scene);
-    bodyMat.diffuseTexture = bodyAlbedo;
-    bodyMat.bumpTexture = bodyBump;
-    bodyMat.bumpTexture.level = 0.7;
-    bodyMat.specularColor = new Color3(0.15, 0.15, 0.18);
+    const foliageDark = new PBRMaterial(`pbr_fol_d_${theme}`, scene);
+    foliageDark.albedoColor = Color3.FromHexString('#2a7e1d');
+    foliageDark.roughness = 0.84;
 
-    // 3. WEATHERED WOODEN PLANK BRIDGE (Konsept C köprü tahtaları!)
-    const woodTex = makeDynTex(
-      `wood_bridge_${theme}`,
-      512,
-      scene,
-      (ctx, s) => {
-        ctx.fillStyle = '#3f2718';
-        ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 8; i += 1) {
-          const x = i * 64;
-          const v = Math.floor(rand() * 24);
-          ctx.fillStyle = `rgb(${128 + v},${84 + Math.floor(v * 0.7)},${48 + Math.floor(v * 0.4)})`;
-          ctx.fillRect(x + 3, 2, 58, s - 4);
-          ctx.fillStyle = 'rgba(255,235,205,0.12)';
-          ctx.fillRect(x + 8, 2, 10, s - 4);
-          ctx.fillStyle = 'rgba(30,15,5,0.45)';
-          ctx.beginPath();
-          ctx.arc(x + 14, 24, 4, 0, Math.PI * 2);
-          ctx.arc(x + 50, 24, 4, 0, Math.PI * 2);
-          ctx.arc(x + 14, s - 24, 4, 0, Math.PI * 2);
-          ctx.arc(x + 50, s - 24, 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      },
-      2,
-      1,
-    );
-    const bridgeWood = new StandardMaterial(`bridge_wood_${theme}`, scene);
-    bridgeWood.diffuseTexture = woodTex;
-    bridgeWood.specularColor = new Color3(0.22, 0.16, 0.1);
+    const foliageMid = new PBRMaterial(`pbr_fol_m_${theme}`, scene);
+    foliageMid.albedoColor = Color3.FromHexString('#45ad25');
+    foliageMid.roughness = 0.8;
 
-    const stoneTrim = new StandardMaterial(`stone_trim_${theme}`, scene);
-    stoneTrim.diffuseColor =
-      theme === 'castle'
-        ? Color3.FromHexString('#475569')
-        : theme === 'sky'
-          ? Color3.FromHexString('#e2e8f0')
-          : Color3.FromHexString('#8f8b7e');
-    stoneTrim.specularColor = new Color3(0.18, 0.18, 0.18);
+    const foliageBright = new PBRMaterial(`pbr_fol_b_${theme}`, scene);
+    foliageBright.albedoColor = Color3.FromHexString('#73cf34');
+    foliageBright.roughness = 0.76;
 
-    return { top: topMat, body: bodyMat, bridgeWood, stoneTrim };
+    return {
+      top,
+      body,
+      bridgeWood,
+      stoneTrim,
+      brickTrim,
+      trunk,
+      foliageDark,
+      foliageMid,
+      foliageBright,
+    };
   }
 
   public static createPropMaterials(scene: Scene): WorldPropMats {
-    const runeTex = makeDynTex('rune_blk', 256, scene, (ctx, s) => {
-      const g = ctx.createLinearGradient(0, 0, s, s);
-      g.addColorStop(0, '#a78bfa');
-      g.addColorStop(0.5, '#6d28d9');
-      g.addColorStop(1, '#312e81');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, s, s);
-      ctx.strokeStyle = '#e0e7ff';
-      ctx.lineWidth = 14;
-      ctx.strokeRect(12, 12, s - 24, s - 24);
-      ctx.lineWidth = 10;
-      ctx.beginPath();
-      ctx.moveTo(s / 2, 48);
-      ctx.lineTo(s - 56, s / 2);
-      ctx.lineTo(s / 2, s - 48);
-      ctx.lineTo(56, s / 2);
-      ctx.closePath();
-      ctx.stroke();
-    });
-    const runeBlock = new StandardMaterial('runeBlock', scene);
-    runeBlock.diffuseTexture = runeTex;
-    runeBlock.emissiveColor = new Color3(0.32, 0.14, 0.58);
+    const runeBlock = new PBRMaterial('runeBlock', scene);
+    runeBlock.albedoTexture = loadPbrMap('castle_brick_diff.jpg', scene);
+    runeBlock.albedoColor = Color3.FromHexString('#c084fc');
+    runeBlock.emissiveColor = Color3.FromHexString('#4c1d95');
+    runeBlock.metallic = 0.25;
+    runeBlock.roughness = 0.35;
 
-    const starCubeTex = makeDynTex('star_cube', 256, scene, (ctx, s) => {
-      const g = ctx.createLinearGradient(0, 0, s, s);
-      g.addColorStop(0, '#f472b6');
-      g.addColorStop(0.5, '#facc15');
-      g.addColorStop(1, '#db2777');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, s, s);
-      ctx.fillStyle = '#1e1b4b';
-      ctx.fillRect(28, 28, s - 56, s - 56);
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      let rot = (Math.PI / 2) * 3;
-      for (let i = 0; i < 5; i += 1) {
-        ctx.lineTo(128 + Math.cos(rot) * 68, 128 + Math.sin(rot) * 68);
-        rot += Math.PI / 5;
-        ctx.lineTo(128 + Math.cos(rot) * 30, 128 + Math.sin(rot) * 30);
-        rot += Math.PI / 5;
-      }
-      ctx.closePath();
-      ctx.fill();
-    });
-    const starCube = new StandardMaterial('starCube', scene);
-    starCube.diffuseTexture = starCubeTex;
-    starCube.emissiveColor = new Color3(0.45, 0.25, 0.1);
+    const starCubeFrame = new PBRMaterial('starCubeFrame', scene);
+    starCubeFrame.albedoColor = Color3.FromHexString('#fbbf24');
+    starCubeFrame.emissiveColor = Color3.FromHexString('#92400e');
+    starCubeFrame.metallic = 0.85;
+    starCubeFrame.roughness = 0.18;
 
-    const crumbleTex = makeDynTex('crumble_tex', 256, scene, (ctx, s) => {
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(0, 0, s, s);
-      ctx.fillStyle = '#d97706';
-      ctx.fillRect(0, 0, s, 120);
-      ctx.strokeStyle = '#451a03';
-      ctx.lineWidth = 10;
-      ctx.beginPath();
-      ctx.moveTo(64, 0);
-      ctx.lineTo(94, 110);
-      ctx.lineTo(66, s);
-      ctx.moveTo(190, 0);
-      ctx.lineTo(162, 102);
-      ctx.lineTo(205, s);
-      ctx.stroke();
-    });
-    const crumble = new StandardMaterial('crumble', scene);
-    crumble.diffuseTexture = crumbleTex;
+    const starCubeCore = new PBRMaterial('starCubeCore', scene);
+    starCubeCore.albedoColor = Color3.FromHexString('#9333ea');
+    starCubeCore.emissiveColor = Color3.FromHexString('#581c87');
+    starCubeCore.metallic = 0.52;
+    starCubeCore.roughness = 0.14;
+    starCubeCore.alpha = 0.96;
 
-    const hoverDeck = new StandardMaterial('hoverDeck', scene);
-    hoverDeck.diffuseColor = Color3.FromHexString('#0ea5e9');
+    const crumble = new PBRMaterial('crumble', scene);
+    crumble.albedoTexture = loadPbrMap('wood_planks_diff.jpg', scene);
+    crumble.albedoColor = Color3.FromHexString('#d97706');
+    crumble.emissiveColor = Color3.FromHexString('#451a03');
+    crumble.metallic = 0.05;
+    crumble.roughness = 0.68;
+
+    const hoverDeck = new PBRMaterial('hoverDeck', scene);
+    hoverDeck.albedoColor = Color3.FromHexString('#38bdf8');
     hoverDeck.emissiveColor = Color3.FromHexString('#0369a1');
-    hoverDeck.specularColor = new Color3(0.7, 0.9, 1);
+    hoverDeck.metallic = 0.5;
+    hoverDeck.roughness = 0.22;
 
-    const hoverGlow = new StandardMaterial('hoverGlow', scene);
-    hoverGlow.diffuseColor = Color3.FromHexString('#7dd3fc');
+    const hoverGlow = new PBRMaterial('hoverGlow', scene);
+    hoverGlow.albedoColor = Color3.FromHexString('#7dd3fc');
     hoverGlow.emissiveColor = Color3.FromHexString('#38bdf8');
+    hoverGlow.roughness = 0.18;
 
-    const bounceBase = new StandardMaterial('bounceBase', scene);
-    bounceBase.diffuseColor = Color3.FromHexString('#1e1b4b');
+    const bounceBase = new PBRMaterial('bounceBase', scene);
+    bounceBase.albedoColor = Color3.FromHexString('#facc15');
+    bounceBase.emissiveColor = Color3.FromHexString('#854d0e');
+    bounceBase.metallic = 0.78;
+    bounceBase.roughness = 0.22;
 
-    const bouncePad = new StandardMaterial('bouncePad', scene);
-    bouncePad.diffuseColor = Color3.FromHexString('#ec4899');
+    const bouncePad = new PBRMaterial('bouncePad', scene);
+    bouncePad.albedoColor = Color3.FromHexString('#ff52a8');
     bouncePad.emissiveColor = Color3.FromHexString('#be185d');
+    bouncePad.metallic = 0.15;
+    bouncePad.roughness = 0.22;
 
-    const goldCoin = new StandardMaterial('goldCoin', scene);
-    goldCoin.diffuseColor = Color3.FromHexString('#facc15');
-    goldCoin.emissiveColor = Color3.FromHexString('#ca8a04');
-    goldCoin.specularColor = new Color3(1, 0.95, 0.65);
+    const bounceSpring = new PBRMaterial('bounceSpring', scene);
+    bounceSpring.albedoColor = Color3.FromHexString('#e2e8f0');
+    bounceSpring.metallic = 0.95;
+    bounceSpring.roughness = 0.18;
 
-    const spike = new StandardMaterial('spike', scene);
-    spike.diffuseColor = Color3.FromHexString('#e11d48');
+    const goldCoin = new PBRMaterial('goldCoin', scene);
+    goldCoin.albedoColor = Color3.FromHexString('#ffd43b');
+    goldCoin.emissiveColor = Color3.FromHexString('#b45309');
+    goldCoin.metallic = 0.85;
+    goldCoin.roughness = 0.16;
+
+    const spike = new PBRMaterial('spike', scene);
+    spike.albedoColor = Color3.FromHexString('#f43f5e');
     spike.emissiveColor = Color3.FromHexString('#881337');
+    spike.metallic = 0.55;
+    spike.roughness = 0.26;
 
-    const portalArch = new StandardMaterial('portalArch', scene);
-    portalArch.diffuseColor = Color3.FromHexString('#d6c9a5');
-    portalArch.emissiveColor = new Color3(0.18, 0.14, 0.08);
+    const portalArch = new PBRMaterial('portalArch', scene);
+    portalArch.albedoColor = Color3.FromHexString('#fef08a');
+    portalArch.emissiveColor = Color3.FromHexString('#b45309');
+    portalArch.metallic = 0.65;
+    portalArch.roughness = 0.24;
 
-    const portalVortex = new StandardMaterial('portalVortex', scene);
-    portalVortex.diffuseColor = Color3.FromHexString('#fef08a');
-    portalVortex.emissiveColor = Color3.FromHexString('#f59e0b');
+    const portalVortex = new PBRMaterial('portalVortex', scene);
+    portalVortex.albedoColor = Color3.FromHexString('#fff7ed');
+    portalVortex.emissiveColor = Color3.FromHexString('#fbbf24');
     portalVortex.alpha = 0.88;
+    portalVortex.metallic = 0.2;
+    portalVortex.roughness = 0.16;
     portalVortex.backFaceCulling = false;
 
-    // Animated Waterfall Foam Texture (UV scroll yapılır!)
     const wfTex = makeDynTex(
-      'waterfall_tex',
+      'pixar_wf_tex',
       256,
       scene,
       (ctx, s) => {
-        const g = ctx.createLinearGradient(0, 0, s, 0);
-        g.addColorStop(0, 'rgba(186,230,253,0.45)');
-        g.addColorStop(0.5, 'rgba(240,249,255,0.92)');
-        g.addColorStop(1, 'rgba(125,211,252,0.5)');
-        ctx.fillStyle = g;
+        ctx.clearRect(0, 0, s, s);
+        const bg = ctx.createLinearGradient(0, 0, s, 0);
+        bg.addColorStop(0, 'rgba(56, 189, 248, 0)');
+        bg.addColorStop(0.18, 'rgba(56, 189, 248, 0.72)');
+        bg.addColorStop(0.5, 'rgba(224, 247, 255, 0.92)');
+        bg.addColorStop(0.82, 'rgba(56, 189, 248, 0.72)');
+        bg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = bg;
         ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 42; i += 1) {
-          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.75)' : 'rgba(56,189,248,0.45)';
-          const x = (i * 37) % s;
-          const y = (i * 61) % s;
-          ctx.fillRect(x, y, 8 + (i % 6), 34 + (i % 38));
+        for (let i = 0; i < 40; i += 1) {
+          const x = s * 0.2 + ((i * 39) % (s * 0.6));
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.78)' : 'rgba(186,230,253,0.5)';
+          ctx.beginPath();
+          ctx.roundRect(x, (i * 53) % s, 10 + (i % 8), 46 + (i % 38), 6);
+          ctx.fill();
         }
       },
       1,
       2,
+      true,
     );
-    const waterfall = new StandardMaterial('waterfall_mat', scene);
-    waterfall.diffuseTexture = wfTex;
+    const waterfall = new PBRMaterial('waterfall_mat', scene);
+    waterfall.albedoTexture = wfTex;
     waterfall.emissiveTexture = wfTex;
-    waterfall.emissiveColor = new Color3(0.75, 0.92, 1);
-    waterfall.alpha = 0.82;
+    waterfall.emissiveColor = Color3.FromHexString('#bae6fd');
+    waterfall.useAlphaFromAlbedoTexture = true;
+    waterfall.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+    waterfall.roughness = 0.1;
+    waterfall.metallic = 0.0;
     waterfall.backFaceCulling = false;
+    waterfall.alpha = 0.88;
 
-    // Altın Hacimsel Güneş Işını (God-Ray)
-    const rayTex = makeDynTex('sunbeam_tex', 256, scene, (ctx, s) => {
-      const g = ctx.createLinearGradient(0, 0, 0, s);
-      g.addColorStop(0, 'rgba(254, 249, 195, 0.36)');
-      g.addColorStop(0.65, 'rgba(254, 240, 138, 0.14)');
-      g.addColorStop(1, 'rgba(254, 240, 138, 0.0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, s, s);
-    });
-    const sunbeam = new StandardMaterial('sunbeam_mat', scene);
-    sunbeam.diffuseTexture = rayTex;
-    sunbeam.emissiveTexture = rayTex;
-    sunbeam.emissiveColor = new Color3(1, 0.94, 0.68);
-    sunbeam.alpha = 0.24;
-    sunbeam.disableLighting = true;
-    sunbeam.backFaceCulling = false;
-    sunbeam.alphaMode = 2; // ALPHA_ADD
+    const foamRingTex = makeDynTex(
+      'pixar_wf_ring_tex',
+      256,
+      scene,
+      (ctx, s) => {
+        ctx.clearRect(0, 0, s, s);
+        const cx = s / 2;
+        const cy = s / 2;
+        const rg = ctx.createRadialGradient(cx, cy, s * 0.08, cx, cy, s * 0.48);
+        rg.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+        rg.addColorStop(0.38, 'rgba(224, 247, 255, 0.72)');
+        rg.addColorStop(0.62, 'rgba(125, 211, 252, 0.42)');
+        rg.addColorStop(0.78, 'rgba(255, 255, 255, 0.65)');
+        rg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(cx, cy, s * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+      },
+      1,
+      1,
+      true,
+    );
+    const waterfallFoamRing = new PBRMaterial('waterfall_foam_ring_mat', scene);
+    waterfallFoamRing.albedoTexture = foamRingTex;
+    waterfallFoamRing.emissiveTexture = foamRingTex;
+    waterfallFoamRing.emissiveColor = Color3.FromHexString('#e0f7ff');
+    waterfallFoamRing.useAlphaFromAlbedoTexture = true;
+    waterfallFoamRing.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+    waterfallFoamRing.roughness = 0.2;
+    waterfallFoamRing.metallic = 0.0;
+    waterfallFoamRing.backFaceCulling = false;
+    waterfallFoamRing.alpha = 0.9;
 
     return {
       runeBlock,
-      starCube,
+      starCubeFrame,
+      starCubeCore,
       crumble,
       hoverDeck,
       hoverGlow,
       bounceBase,
       bouncePad,
+      bounceSpring,
       goldCoin,
       spike,
       portalArch,
       portalVortex,
       waterfall,
-      sunbeam,
+      waterfallFoamRing,
     };
   }
 }

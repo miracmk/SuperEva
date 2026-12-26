@@ -102,7 +102,7 @@ export const CHARACTER_CONFIGS: Record<CharacterId, CharacterConfig> = {
   },
   feleksan: {
     id: 'feleksan',
-    displayName: 'Feleksan',
+    displayName: 'Felekşan',
     imagePath: './assets/characters/feleksan.png',
     rawTextureKey: 'raw_feleksan',
     sheetKey: 'feleksan_sheet',

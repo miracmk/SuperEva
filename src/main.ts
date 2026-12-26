@@ -21,4 +21,5 @@ holder.engine = new GameEngineBabylon(
   app,
   (state) => ui.updateHud(state),
   (labels) => ui.updateLabels(labels),
+  (loading, text) => ui.setLoading(loading, text),
 );

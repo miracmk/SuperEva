@@ -7,12 +7,15 @@ import {
   FreeCamera,
   HemisphericLight,
   Matrix,
+  Mesh,
   MeshBuilder,
+  PBRMaterial,
   ParticleSystem,
   Scene,
+  SceneInstrumentation,
   ShadowGenerator,
-  StandardMaterial,
   Texture,
+  TransformNode,
   Vector3,
 } from '@babylonjs/core';
 import { CHARACTER_CONFIGS, type CharacterConfig } from '../config/characterConfig';
@@ -28,6 +31,7 @@ import {
 import { LEVELS } from '../levels';
 import type { LevelData, PowerUpType } from '../levels/LevelTypes';
 import { audioSystem } from '../systems/AudioSystem';
+import { AssetLoaderBabylon } from './AssetManifest';
 import { CharacterActor3D } from './CharacterActor3D';
 import { TexturesBabylon } from './TexturesBabylon';
 import { WorldBuilderBabylon, type BuiltWorldBabylon } from './WorldBuilderBabylon';
@@ -86,6 +90,9 @@ interface PlayerState {
   height: number;
   facingDir: 1 | -1;
   onGround: boolean;
+  wasOnGround: boolean;
+  crouching: boolean;
+  landingTimer: number;
   coyoteMs: number;
   jumpBufferMs: number;
   airJumps: number;
@@ -114,6 +121,9 @@ export class GameEngineBabylon {
   private levelData: LevelData = LEVELS[0];
   private world: BuiltWorldBabylon | null = null;
   private dioramaActors: CharacterActor3D[] = [];
+  private menuFoamRings: Mesh[] = [];
+  private menuWfFoamMat: PBRMaterial | null = null;
+  private sceneInstrumentation: SceneInstrumentation | null = null;
   private confettiPs: ParticleSystem | null = null;
 
   private mirac!: PlayerState;
@@ -130,7 +140,7 @@ export class GameEngineBabylon {
   private activeCheckpoint: { x: number; y: number } | null = null;
   private bannerTitle = '';
   private bannerSub = '';
-  private bannerMs = 0;
+  private bannerEndMs = 0;
   private transitionMs = 0;
   private pendingTransition: (() => void) | null = null;
   private camX = 8;
@@ -139,18 +149,23 @@ export class GameEngineBabylon {
 
   private readonly onHudUpdate: (state: HudState) => void;
   private readonly onLabelsUpdate: (labels: ProjectedLabel[]) => void;
+  private readonly onLoadingChange?: (loading: boolean, text?: string) => void;
+  private loading = false;
+  private sceneEpoch = 0;
 
   constructor(
     container: HTMLElement,
     onHudUpdate: (state: HudState) => void,
     onLabelsUpdate: (labels: ProjectedLabel[]) => void,
+    onLoadingChange?: (loading: boolean, text?: string) => void,
   ) {
     this.onHudUpdate = onHudUpdate;
     this.onLabelsUpdate = onLabelsUpdate;
+    this.onLoadingChange = onLoadingChange;
 
     this.canvas = document.createElement('canvas');
     container.appendChild(this.canvas);
-    this.engine = new Engine(this.canvas, true, { preserveDrawingBuffer: false, stencil: true });
+    this.engine = new Engine(this.canvas, true, { preserveDrawingBuffer: true, stencil: true });
     this.scene = new Scene(this.engine);
     this.camera = new FreeCamera('cam', new Vector3(0, 4, -18), this.scene);
 
@@ -158,41 +173,75 @@ export class GameEngineBabylon {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
 
-    this.showMenu();
+    (window as unknown as { __superEvaMetrics?: () => Record<string, unknown> }).__superEvaMetrics =
+      () => ({
+        fps: Math.round(this.engine.getFps()),
+        drawCalls: this.sceneInstrumentation?.drawCallsCounter.current ?? 0,
+        activeMeshes: this.scene.getActiveMeshes().length,
+        totalMaterials: this.scene.materials.length,
+        mode: this.mode,
+        levelId: this.levelData.id,
+        bannerVisible: performance.now() < this.bannerEndMs,
+      });
+
+    void this.showMenu();
     this.engine.runRenderLoop(this.renderFrame);
   }
 
+  private setLoading(active: boolean, text?: string): void {
+    this.loading = active;
+    this.onLoadingChange?.(active, text);
+  }
+
   private resetScene(fogHex: string, fogDensity: number): void {
+    this.sceneEpoch += 1;
     this.popups = [];
     this.confettiPs = null;
     this.world = null;
     this.dioramaActors = [];
+    this.menuFoamRings = [];
+    this.menuWfFoamMat = null;
+    this.sceneInstrumentation?.dispose();
+    this.sceneInstrumentation = null;
     this.scene.dispose();
 
     const s = new Scene(this.engine);
     s.clearColor = Color4.FromHexString(`${fogHex}FF`);
-    s.fogMode = Scene.FOGMODE_EXP2;
-    s.fogColor = Color3.FromHexString(fogHex);
-    s.fogDensity = fogDensity;
+    if (fogDensity > 0) {
+      s.fogMode = Scene.FOGMODE_EXP2;
+      s.fogColor = Color3.FromHexString(fogHex);
+      s.fogDensity = fogDensity;
+    }
 
-    const cam = new FreeCamera('cam', new Vector3(0, 5, -19.5), s);
-    cam.fov = 0.72;
-    cam.maxZ = 420;
+    const inst = new SceneInstrumentation(s);
+    inst.captureFrameTime = false;
+    this.sceneInstrumentation = inst;
+
+    const cam = new FreeCamera('cam', new Vector3(0, 5, -15.4), s);
+    cam.fov = 0.64;
+    cam.maxZ = 1200;
     this.scene = s;
     this.camera = cam;
 
-    // DefaultRenderingPipeline: Bloom, ACES Tone Mapping, FXAA, Vignette!
+    // DefaultRenderingPipeline: ACES Tone Mapping, hafif Pixar Bloom, Sharpen, Vignette & FXAA!
     const pipe = new DefaultRenderingPipeline('pipeline', true, s, [cam]);
     pipe.bloomEnabled = true;
-    pipe.bloomThreshold = 0.72;
-    pipe.bloomWeight = 0.32;
+    pipe.bloomThreshold = 0.88;
+    pipe.bloomWeight = 0.16;
+    pipe.bloomKernel = 48;
+    pipe.sharpenEnabled = true;
+    pipe.sharpen.edgeAmount = 0.22;
+    pipe.sharpen.colorAmount = 1.0;
     pipe.fxaaEnabled = true;
     pipe.imageProcessingEnabled = true;
     pipe.imageProcessing.toneMappingEnabled = true;
     pipe.imageProcessing.toneMappingType = 1; // ACES
-    pipe.imageProcessing.exposure = 1.08;
+    pipe.imageProcessing.exposure = 0.96;
+    pipe.imageProcessing.contrast = 1.15;
     pipe.imageProcessing.vignetteEnabled = true;
-    pipe.imageProcessing.vignetteWeight = 1.4;
+    pipe.imageProcessing.vignetteWeight = 1.15;
+    pipe.imageProcessing.vignetteStretch = 0.22;
+    pipe.imageProcessing.vignetteColor = new Color4(0.06, 0.16, 0.34, 0.26);
   }
 
   private burstSparks(pos: Vector3, colorHex: string, count = 18): void {
@@ -213,65 +262,100 @@ export class GameEngineBabylon {
     setTimeout(() => ps.dispose(), 900);
   }
 
-  public showMenu(): void {
-    this.resetScene('#2c6ba6', 0.009);
+  public async showMenu(): Promise<void> {
+    this.setLoading(true, '3D Sahne & İskelet Karakterler Yükleniyor...');
+    this.resetScene('#9bd4ff', 0.0042);
+    const epoch = this.sceneEpoch;
     this.mode = 'menu';
     this.pendingTransition = null;
-    this.bannerMs = 0;
+    this.bannerEndMs = 0;
+
+    WorldBuilderBabylon.applyPixarSky(this.scene, 'meadow');
+    await WorldBuilderBabylon.preloadMenuPack(this.scene);
+    if (epoch !== this.sceneEpoch) return;
 
     const hemi = new HemisphericLight('mh', new Vector3(0, 1, -0.5), this.scene);
-    hemi.intensity = 1.2;
+    hemi.intensity = 0.65;
+    hemi.diffuse = Color3.FromHexString('#dcefff');
+    hemi.groundColor = Color3.FromHexString('#3f8a29');
     const sun = new DirectionalLight('ms', new Vector3(-0.35, -0.75, 0.55), this.scene);
     sun.position = new Vector3(8, 16, -12);
-    sun.intensity = 1.9;
-    const sg = new ShadowGenerator(1024, sun);
+    sun.intensity = 1.75;
+    sun.shadowMinZ = 1;
+    sun.shadowMaxZ = 55;
+    const fill = new DirectionalLight('mfill', new Vector3(0.15, -0.25, 0.95), this.scene);
+    fill.intensity = 0.45;
+    fill.diffuse = Color3.FromHexString('#fff4d6');
+    const sg = new ShadowGenerator(2048, sun);
     sg.usePercentageCloserFiltering = true;
+    sg.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+    sg.bias = 0.0008;
+    sg.normalBias = 0.025;
 
     const mats = TexturesBabylon.createThemeGround(this.scene, 'meadow');
     const propMats = TexturesBabylon.createPropMaterials(this.scene);
+    const menuRoot = new TransformNode('menu_env', this.scene);
 
-    // Konsept C canlı menü adası + şelale + altın güneş ışını!
-    const island = MeshBuilder.CreateCylinder(
-      'm_island',
-      { diameterTop: 11, diameterBottom: 8.5, height: 2.2, tessellation: 24 },
-      this.scene,
-    );
-    island.position.y = -1.2;
-    island.material = mats.body;
-    island.receiveShadows = true;
+    const sculptedIsland = AssetLoaderBabylon.instantiateSync('island_chunk', this.scene, menuRoot, {
+      targetWidth: 12.6,
+      targetHeight: 8.6,
+      targetDepth: 10.6,
+      alignBottom: false,
+      receiveShadows: true,
+    });
+    if (sculptedIsland) {
+      sculptedIsland.node.position.set(0, -4.25, 0);
+    } else {
+      const island = MeshBuilder.CreateCylinder(
+        'm_island',
+        { diameterTop: 11.4, diameterBottom: 8.6, height: 10.5, tessellation: 28 },
+        this.scene,
+      );
+      island.position.y = -5.28;
+      WorldBuilderBabylon.scaleMeshUVs(island, 4.2, 2.4);
+      island.material = mats.body;
+      island.receiveShadows = true;
+    }
 
     const grass = MeshBuilder.CreateCylinder(
       'm_grass',
-      { diameterTop: 11.4, diameterBottom: 11, height: 0.45, tessellation: 24 },
+      { diameterTop: 11.8, diameterBottom: 11.3, height: 0.56, tessellation: 28 },
       this.scene,
     );
     grass.position.y = 0;
+    WorldBuilderBabylon.scaleMeshUVs(grass, 3.2, 1.8);
     grass.material = mats.top;
     grass.receiveShadows = true;
 
-    const wf = MeshBuilder.CreatePlane('m_wf', { width: 4.5, height: 14 }, this.scene);
-    wf.position.set(0, 4.5, 11);
-    wf.material = propMats.waterfall;
-
-    const ray = MeshBuilder.CreatePlane('m_ray', { width: 6.5, height: 18 }, this.scene);
-    ray.position.set(-2.5, 6, 4);
-    ray.rotation.z = -0.35;
-    ray.material = propMats.sunbeam;
+    const menuDecor = WorldBuilderBabylon.populateMenuDiorama(menuRoot, propMats, this.scene);
+    this.menuFoamRings = menuDecor.foamRings;
+    this.menuWfFoamMat = menuDecor.wfFoamMat;
 
     const m = new CharacterActor3D('mirac', this.scene, sg);
-    m.root.position.set(-2.4, 0.22, -0.3);
+    m.root.position.set(-2.3, 0.28, -0.4);
+    m.updateContactShadow(0.28, -2.3, 0.28, true);
     const f = new CharacterActor3D('feleksan', this.scene, sg);
-    f.root.position.set(0, 0.22, 0.9);
+    f.root.position.set(0, 0.28, 0.85);
+    f.updateContactShadow(0.28, 0, 0.28, true);
     const e = new CharacterActor3D('elis_eva', this.scene, sg);
-    e.root.position.set(2.4, 0.22, -0.3);
+    e.root.position.set(2.3, 0.28, -0.4);
+    e.updateContactShadow(0.28, 2.3, 0.28, true);
     this.dioramaActors = [m, f, e];
 
-    this.camera.position.set(0, 2.7, -9.8);
-    this.camera.setTarget(new Vector3(0, 1.45, 0));
+    await Promise.all([m.waitUntilReady(), f.waitUntilReady(), e.waitUntilReady()]);
+    if (epoch !== this.sceneEpoch) return;
+
+    this.camera.position.set(0, 2.95, -11.4);
+    this.camera.setTarget(new Vector3(0, 1.95, 0));
+    this.setLoading(false);
     this.emitHud();
   }
 
-  public startLevel(levelIndex: number, keepScore = false, spawnAt?: { x: number; y: number }): void {
+  public async startLevel(
+    levelIndex: number,
+    keepScore = false,
+    spawnAt?: { x: number; y: number },
+  ): Promise<void> {
     audioSystem.unlock();
     this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, levelIndex));
     this.levelData = LEVELS[this.levelIndex];
@@ -283,15 +367,32 @@ export class GameEngineBabylon {
     this.bossWarnCooldownMs = 0;
     this.cubePowerToggle = 0;
 
+    this.setLoading(true, `Bölüm ${this.levelData.id}: ${this.levelData.name} Yükleniyor...`);
     const fogHex =
       this.levelData.theme.id === 'cave'
         ? '#0f172a'
         : this.levelData.theme.id === 'castle'
           ? '#270a18'
-          : '#78b8e6';
-    this.resetScene(fogHex, this.levelData.theme.id === 'cave' ? 0.011 : 0.0055);
+          : this.levelData.theme.id === 'sky'
+            ? '#c7e6ff'
+            : '#9bd4ff';
+    const fogDensity =
+      this.levelData.theme.id === 'cave'
+        ? 0.0085
+        : this.levelData.theme.id === 'castle'
+          ? 0.0055
+          : this.levelData.theme.id === 'sky'
+            ? 0.0038
+            : 0.0042;
+    this.resetScene(fogHex, fogDensity);
+    const epoch = this.sceneEpoch;
 
-    this.world = WorldBuilderBabylon.buildLevel(this.levelData, this.scene);
+    const built = await WorldBuilderBabylon.buildLevel(this.levelData, this.scene);
+    if (epoch !== this.sceneEpoch) return;
+    this.world = built;
+    const lfill = new DirectionalLight('lfill', new Vector3(0.15, -0.22, 0.95), this.scene);
+    lfill.intensity = 0.42;
+    lfill.diffuse = Color3.FromHexString('#fff4d6');
 
     const mx = spawnAt ? spawnAt.x - 0.85 : pxToX(this.levelData.spawns.mirac.x);
     const my = spawnAt ? spawnAt.y + 0.5 : pxToY(this.levelData.spawns.mirac.y);
@@ -300,24 +401,37 @@ export class GameEngineBabylon {
 
     this.mirac = this.createPlayerState(CHARACTER_CONFIGS.mirac, mx, my);
     this.elis = this.createPlayerState(CHARACTER_CONFIGS.elis_eva, ex, ey);
+    await Promise.all([this.mirac.actor.waitUntilReady(), this.elis.actor.waitUntilReady()]);
+    if (epoch !== this.sceneEpoch) return;
 
     this.camX = (mx + ex) / 2;
-    this.camY = Math.max(4.8, (my + ey) / 2 + 1.8);
-    this.camera.position.set(this.camX, this.camY + 1.8, -19.2);
-    this.camera.setTarget(new Vector3(this.camX, this.camY - 0.1, 0));
+    this.camY = Math.max(4.6, (my + ey) / 2 + 1.5);
+    this.camera.position.set(this.camX, this.camY + 1.6, -15.4);
+    this.camera.setTarget(new Vector3(this.camX, this.camY - 0.15, 0));
 
-    this.showBanner(`Bölüm ${this.levelData.id}: ${this.levelData.name}`, this.levelData.subtitle, 2200);
+    this.mirac.actor.updateContactShadow(this.findGroundYBelow(mx, my, this.mirac.halfW), mx, my, true);
+    this.elis.actor.updateContactShadow(this.findGroundYBelow(ex, ey, this.elis.halfW), ex, ey, true);
+
+    this.setLoading(false);
+    this.showBanner(`Bölüm ${this.levelData.id}: ${this.levelData.name}`, this.levelData.subtitle, 2500);
     this.emitHud();
   }
 
-  public showVictory(): void {
-    this.resetScene('#312e81', 0.009);
+  public async showVictory(): Promise<void> {
+    this.setLoading(true, 'Zafer Sahnesi Hazırlanıyor...');
+    this.resetScene('#312e81', 0);
+    const epoch = this.sceneEpoch;
     this.mode = 'victory';
     audioSystem.playVictoryFanfare();
 
-    new HemisphericLight('vh', new Vector3(0, 1, -0.5), this.scene).intensity = 1.3;
+    WorldBuilderBabylon.applyPixarSky(this.scene, 'sky');
+    new HemisphericLight('vh', new Vector3(0, 1, -0.5), this.scene).intensity = 1.25;
     const sun = new DirectionalLight('vs', new Vector3(-0.3, -0.8, 0.5), this.scene);
     sun.position = new Vector3(6, 14, -10);
+    sun.intensity = 2.2;
+    const vfill = new DirectionalLight('vfill', new Vector3(0.15, -0.25, 0.95), this.scene);
+    vfill.intensity = 0.85;
+    vfill.diffuse = Color3.FromHexString('#fff7ed');
     const sg = new ShadowGenerator(1024, sun);
 
     const stage = MeshBuilder.CreateCylinder(
@@ -326,19 +440,27 @@ export class GameEngineBabylon {
       this.scene,
     );
     stage.position.y = -0.7;
-    const sm = new StandardMaterial('vsm', this.scene);
-    sm.diffuseColor = Color3.FromHexString('#facc15');
-    sm.emissiveColor = new Color3(0.25, 0.18, 0.02);
+    const sm = new PBRMaterial('vsm', this.scene);
+    sm.albedoColor = Color3.FromHexString('#facc15');
+    sm.emissiveColor = new Color3(0.2, 0.14, 0.02);
+    sm.metallic = 0.72;
+    sm.roughness = 0.28;
     stage.material = sm;
     stage.receiveShadows = true;
 
     const m = new CharacterActor3D('mirac', this.scene, sg);
-    m.root.position.set(-2.5, 0, 0);
+    m.root.position.set(-2.4, 0, 0);
+    m.updateContactShadow(0, -2.4, 0, true);
     const f = new CharacterActor3D('feleksan', this.scene, sg);
     f.root.position.set(0, 0, 0.25);
+    f.updateContactShadow(0, 0, 0, true);
     const e = new CharacterActor3D('elis_eva', this.scene, sg);
-    e.root.position.set(2.5, 0, 0);
+    e.root.position.set(2.4, 0, 0);
+    e.updateContactShadow(0, 2.4, 0, true);
     this.dioramaActors = [m, f, e];
+
+    await Promise.all([m.waitUntilReady(), f.waitUntilReady(), e.waitUntilReady()]);
+    if (epoch !== this.sceneEpoch) return;
 
     const ps = new ParticleSystem('confetti', 220, this.scene);
     ps.emitter = new Vector3(0, 7.5, 0);
@@ -356,8 +478,9 @@ export class GameEngineBabylon {
     ps.start();
     this.confettiPs = ps;
 
-    this.camera.position.set(0, 2.7, -9.6);
-    this.camera.setTarget(new Vector3(0, 1.5, 0));
+    this.camera.position.set(0, 2.55, -8.8);
+    this.camera.setTarget(new Vector3(0, 1.4, 0));
+    this.setLoading(false);
     this.emitHud();
   }
 
@@ -381,9 +504,12 @@ export class GameEngineBabylon {
       vx: 0,
       vy: 0,
       halfW: config.id === 'elis_eva' ? 0.38 : 0.44,
-      height: config.id === 'elis_eva' ? 1.85 : 2.3,
+      height: config.id === 'elis_eva' ? 1.78 : 2.25,
       facingDir: 1,
       onGround: false,
+      wasOnGround: false,
+      crouching: false,
+      landingTimer: 0,
       coyoteMs: 0,
       jumpBufferMs: 0,
       airJumps: 1,
@@ -404,7 +530,7 @@ export class GameEngineBabylon {
   private showBanner(title: string, sub: string, ms: number): void {
     this.bannerTitle = title;
     this.bannerSub = sub;
-    this.bannerMs = ms;
+    this.bannerEndMs = performance.now() + ms;
   }
 
   private addPopup(x: number, y: number, text: string, color: string): void {
@@ -419,9 +545,9 @@ export class GameEngineBabylon {
   }
 
   private getPowerHud(p: PlayerState): ActivePowerHud | null {
-    if (p.starMs > 0) return { label: `⚡ YILDIZ ${Math.ceil(p.starMs / 1000)}s`, color: '#facc15' };
-    if (p.shieldMs > 0) return { label: `🛡️ KALKAN ${Math.ceil(p.shieldMs / 1000)}s`, color: '#22d3ee' };
-    if (p.speedMs > 0) return { label: `💨 HIZ ${Math.ceil(p.speedMs / 1000)}s`, color: '#7dd3fc' };
+    if (p.starMs > 0) return { label: `⚡ YILDIZ ${Math.ceil(p.starMs / 1000)}s`, color: '#b45309' };
+    if (p.shieldMs > 0) return { label: `🛡️ KALKAN ${Math.ceil(p.shieldMs / 1000)}s`, color: '#0e7490' };
+    if (p.speedMs > 0) return { label: `💨 HIZ ${Math.ceil(p.speedMs / 1000)}s`, color: '#0369a1' };
     return null;
   }
 
@@ -442,8 +568,8 @@ export class GameEngineBabylon {
       elisPower: this.elis ? this.getPowerHud(this.elis) : null,
       bossHp: boss && !boss.defeated ? boss.hp : 0,
       bossMaxHp: boss && !boss.defeated ? boss.maxHp : 0,
-      bannerTitle: this.bannerMs > 0 ? this.bannerTitle : '',
-      bannerSub: this.bannerMs > 0 ? this.bannerSub : '',
+      bannerTitle: performance.now() < this.bannerEndMs ? this.bannerTitle : '',
+      bannerSub: performance.now() < this.bannerEndMs ? this.bannerSub : '',
     });
   }
 
@@ -476,7 +602,7 @@ export class GameEngineBabylon {
       }
       if (this.world.princessPos) {
         const scr = this.projectPoint(this.world.princessPos.add(new Vector3(0, 1.5, 0)));
-        if (scr) labels.push({ id: 'feleksan', text: 'Feleksan', x: scr.x, y: scr.y, color: '#fde047', size: 'md' });
+        if (scr) labels.push({ id: 'feleksan', text: 'Felekşan', x: scr.x, y: scr.y, color: '#fde047', size: 'md' });
       }
       if (this.world.boss && !this.world.boss.defeated) {
         const scr = this.projectPoint(new Vector3(this.world.boss.x, this.world.boss.y + 3.2, 0));
@@ -586,16 +712,18 @@ export class GameEngineBabylon {
         left: this.keysDown.has('ArrowLeft'),
         right: this.keysDown.has('ArrowRight'),
         jump: this.keysDown.has('ArrowUp') || this.keysDown.has('Space'),
+        crouch: this.keysDown.has('ArrowDown'),
       },
       {
         p: this.elis,
         left: this.keysDown.has('KeyA'),
         right: this.keysDown.has('KeyD'),
         jump: this.keysDown.has('KeyW'),
+        crouch: this.keysDown.has('KeyS'),
       },
     ];
 
-    for (const { p, left, right, jump } of inputs) {
+    for (const { p, left, right, jump, crouch } of inputs) {
       if (p.downed) continue;
       const justPressed = jump && !p.jumpWasDown;
       p.jumpWasDown = jump;
@@ -605,22 +733,31 @@ export class GameEngineBabylon {
       p.starMs = Math.max(0, p.starMs - dtMs);
       p.shieldMs = Math.max(0, p.shieldMs - dtMs);
       p.speedMs = Math.max(0, p.speedMs - dtMs);
+      p.landingTimer = Math.max(0, p.landingTimer - dt);
+      p.crouching = crouch && p.onGround;
 
+      const crouchMult = p.crouching ? 0.42 : 1;
       const speedMult =
         p.starMs > 0
           ? PHYSICS_CONSTANTS.starPowerSpeedMultiplier
           : p.speedMs > 0
             ? PHYSICS_CONSTANTS.speedBoostMultiplier
             : 1;
-      const moveSpeed = p.config.moveSpeed * WORLD_SCALE * speedMult;
-      const baseJump = Math.abs(p.config.jumpVelocity) * WORLD_SCALE * (p.starMs > 0 ? 1.1 : 1) * 1.14;
+      const moveSpeed = p.config.moveSpeed * WORLD_SCALE * speedMult * crouchMult;
+      const baseJump =
+        Math.abs(p.config.jumpVelocity) *
+        WORLD_SCALE *
+        (p.config.id === 'elis_eva' ? 1.06 : 1.02) *
+        (p.starMs > 0 ? 1.08 : 1);
 
       const dir = (right ? 1 : 0) - (left ? 1 : 0);
+      // Gerçekçi zemin tepkisi (16) vs havada kontrollü süzülme (7.2)
+      const accel = p.onGround ? 16 : 7.2;
       if (dir !== 0) {
         p.facingDir = dir > 0 ? 1 : -1;
-        p.vx += (dir * moveSpeed - p.vx) * Math.min(1, dt * 14);
+        p.vx += (dir * moveSpeed - p.vx) * Math.min(1, dt * accel);
       } else {
-        p.vx += (0 - p.vx) * Math.min(1, dt * 12);
+        p.vx += (0 - p.vx) * Math.min(1, dt * (p.onGround ? 14 : 4.2));
       }
 
       if (p.onGround) {
@@ -643,10 +780,7 @@ export class GameEngineBabylon {
         p.actor.triggerTakeoffStretch();
         audioSystem.playJump(p.config.id === 'elis_eva');
       } else if (justPressed && !p.onGround && p.coyoteMs <= 0 && p.airJumps > 0) {
-        const mult =
-          p.config.id === 'elis_eva'
-            ? PHYSICS_CONSTANTS.doubleJumpElisMultiplier
-            : PHYSICS_CONSTANTS.doubleJumpMiracMultiplier;
+        const mult = p.config.id === 'elis_eva' ? 0.92 : 0.84;
         p.vy = baseJump * mult;
         p.airJumps -= 1;
         p.jumpBufferMs = 0;
@@ -671,6 +805,7 @@ export class GameEngineBabylon {
       }
 
       const prevY = p.y;
+      const preLandVy = p.vy;
       p.y += p.vy * dt;
       p.onGround = false;
 
@@ -698,6 +833,7 @@ export class GameEngineBabylon {
           } else if (p.vy > 0 && prevY + p.height <= b.y - half + 0.28 && p.y + p.height >= b.y - half) {
             b.broken = true;
             b.mesh.dispose();
+            b.visual?.dispose();
             p.vy = -2.2;
             audioSystem.playBrickBreak();
             this.score += SCORE_VALUES.brickBreak;
@@ -828,7 +964,8 @@ export class GameEngineBabylon {
       }
 
       for (const h of w.hazards) {
-        if (p.x + p.halfW > h.minX && p.x - p.halfW < h.maxX && p.y < h.maxY && p.y + p.height > h.minY) {
+        const hurtH = p.crouching ? p.height * 0.56 : p.height;
+        if (p.x + p.halfW > h.minX && p.x - p.halfW < h.maxX && p.y < h.maxY && p.y + hurtH > h.minY) {
           this.damagePlayer(p, p.facingDir * -5.5);
         }
       }
@@ -836,8 +973,8 @@ export class GameEngineBabylon {
       for (const cp of w.checkpoints) {
         if (!cp.activated && Math.abs(p.x - cp.x) < 1.1 && Math.abs(p.y - cp.y) < 2.2) {
           cp.activated = true;
-          const cm = cp.crystal.material as StandardMaterial;
-          cm.diffuseColor = Color3.FromHexString('#facc15');
+          const cm = cp.crystal.material as PBRMaterial;
+          cm.albedoColor = Color3.FromHexString('#facc15');
           cm.emissiveColor = Color3.FromHexString('#f59e0b');
           cp.light.intensity = 3.2;
           this.activeCheckpoint = { x: cp.x, y: cp.y };
@@ -873,7 +1010,7 @@ export class GameEngineBabylon {
           this.score += SCORE_VALUES.levelClearBonus * 2;
           w.princessCage?.dispose();
           this.burstSparks(w.princessPos, '#facc15', 36);
-          this.showBanner('Feleksan Kurtarıldı!', 'Harikasınız Miraç ve Elis Eva!', 1900);
+          this.showBanner('Felekşan Kurtarıldı!', 'Harikasınız Miraç ve Elis Eva!', 1900);
           audioSystem.playVictoryFanfare();
           this.transitionMs = 2000;
           this.pendingTransition = () => this.showVictory();
@@ -882,6 +1019,14 @@ export class GameEngineBabylon {
         }
       }
 
+      if (p.onGround && !p.wasOnGround) {
+        p.landingTimer = 0.16;
+        if (preLandVy < -6 || p.crouching) {
+          this.burstSparks(new Vector3(p.x, p.y + 0.08, 0), '#a3e635', 6);
+        }
+      }
+      p.wasOnGround = p.onGround;
+
       p.actor.root.position.set(p.x, p.y, 0);
       p.actor.setVisible(p.invulnMs > 0 ? Math.floor(p.invulnMs / 90) % 2 === 0 : true);
       p.actor.update(dt, {
@@ -889,10 +1034,14 @@ export class GameEngineBabylon {
         vy: p.vy,
         onGround: p.onGround,
         facingDir: p.facingDir,
+        crouching: p.crouching,
+        hurt: p.invulnMs > PHYSICS_CONSTANTS.invulnerabilityMs - 380,
+        landingTimer: p.landingTimer,
         starPower: p.starMs > 0,
         shield: p.shieldMs > 0,
         inBubble: p.bubbleMs > 0,
       });
+      p.actor.updateContactShadow(this.findGroundYBelow(p.x, p.y, p.halfW), p.x, p.y, !p.downed);
     }
 
     for (const e of w.enemies) {
@@ -907,7 +1056,9 @@ export class GameEngineBabylon {
 
       for (const p of [this.mirac, this.elis]) {
         if (p.downed) continue;
-        if (Math.hypot(p.x - e.x, p.y + 0.7 - e.y) < 0.96) {
+        const hurtH = p.crouching ? p.height * 0.56 : p.height;
+        const pCenterY = p.y + hurtH * 0.5;
+        if (Math.abs(p.x - e.x) < 0.88 && Math.abs(pCenterY - e.y) < hurtH * 0.5 + 0.44) {
           if (p.starMs > 0) {
             e.defeated = true;
             e.node.dispose();
@@ -916,10 +1067,10 @@ export class GameEngineBabylon {
             this.burstSparks(new Vector3(e.x, e.y, 0), '#facc15', 18);
             this.addPopup(e.x, e.y + 0.9, `+${SCORE_VALUES.starSmashBonus}`, '#facc15');
             this.emitHud();
-          } else if (p.vy < -0.5 && p.y > e.y + 0.25) {
+          } else if (p.vy < -1.2 && p.y > e.y + 0.36) {
             e.defeated = true;
             e.node.dispose();
-            p.vy = 10.6;
+            p.vy = 9.8;
             p.airJumps = 1;
             this.score += SCORE_VALUES.enemyStomp;
             audioSystem.playEnemyStomp();
@@ -972,7 +1123,7 @@ export class GameEngineBabylon {
               this.score += SCORE_VALUES.bossDefeatBonus;
               audioSystem.playBossDefeat();
               this.burstSparks(new Vector3(b.x, b.y + 1.5, 0), '#facc15', 36);
-              this.showBanner('Gölge Kralı Yenildi!', 'Feleksan’a Koşun!', 2000);
+              this.showBanner('Gölge Kralı Yenildi!', 'Felekşan’a Koşun!', 2000);
             } else {
               audioSystem.playBossHit();
               this.burstSparks(new Vector3(b.x, b.y + 1.8, 0), '#f43f5e', 18);
@@ -1044,12 +1195,44 @@ export class GameEngineBabylon {
     const avgX = active.reduce((s, p) => s + p.x, 0) / active.length;
     const avgY = active.reduce((s, p) => s + p.y, 0) / active.length;
     this.camX += (avgX - this.camX) * Math.min(1, dt * 5.2);
-    const desiredY = Math.max(5.2, Math.min(8.6, avgY + 2.3));
+    const desiredY = Math.max(4.8, Math.min(8.2, avgY + 1.9));
     this.camY += (desiredY - this.camY) * Math.min(1, dt * 3.8);
-    this.camera.position.set(this.camX, this.camY + 1.8, -19.2);
-    this.camera.setTarget(new Vector3(this.camX, this.camY - 0.1, 0));
+    this.camera.position.set(this.camX, this.camY + 1.6, -15.4);
+    this.camera.setTarget(new Vector3(this.camX, this.camY - 0.15, 0));
 
     w.sunLight.position = new Vector3(this.camX + 10, 24, -14);
+  }
+
+  private findGroundYBelow(x: number, y: number, halfW: number): number {
+    if (!this.world) return y - 8;
+    let best = -Infinity;
+    for (const s of this.world.solids) {
+      if (x + halfW > s.minX && x - halfW < s.maxX && s.maxY <= y + 0.15) {
+        if (s.maxY > best) best = s.maxY;
+      }
+    }
+    for (const mp of this.world.movingPlatforms) {
+      const top = mp.y + mp.height / 2;
+      if (x + halfW > mp.x - mp.width / 2 && x - halfW < mp.x + mp.width / 2 && top <= y + 0.15) {
+        if (top > best) best = top;
+      }
+    }
+    for (const cp of this.world.crumblePlatforms) {
+      if (cp.state === 'gone') continue;
+      const top = cp.originY + cp.height / 2;
+      if (x + halfW > cp.originX - cp.width / 2 && x - halfW < cp.originX + cp.width / 2 && top <= y + 0.15) {
+        if (top > best) best = top;
+      }
+    }
+    for (const b of this.world.breakables) {
+      if (b.broken) continue;
+      const half = b.size / 2;
+      const top = b.y + half;
+      if (x + halfW > b.x - half && x - halfW < b.x + half && top <= y + 0.15) {
+        if (top > best) best = top;
+      }
+    }
+    return Number.isFinite(best) ? best : y - 8;
   }
 
   private animateWorld(dt: number): void {
@@ -1057,8 +1240,18 @@ export class GameEngineBabylon {
     const w = this.world;
 
     for (const mat of w.waterfallMats) {
-      const tex = mat.diffuseTexture as Texture | null;
+      const tex = mat.albedoTexture as Texture | null;
       if (tex) tex.vOffset -= dt * 1.15;
+    }
+    for (const mat of w.waterfallFoamMats) {
+      const tex = mat.albedoTexture as Texture | null;
+      if (tex) tex.vOffset -= dt * 1.95;
+    }
+    for (let i = 0; i < w.foamRings.length; i += 1) {
+      const fr = w.foamRings[i];
+      fr.rotation.z += dt * 0.6;
+      const pulse = 1 + Math.sin(this.elapsed * 3.4 + i) * 0.1;
+      fr.scaling.set(pulse, pulse, 1);
     }
     for (const c of w.coins) {
       if (c.collected) continue;
@@ -1077,7 +1270,8 @@ export class GameEngineBabylon {
     for (const bp of w.bouncePads) {
       if (bp.bounceAnim > 0) {
         bp.bounceAnim = Math.max(0, bp.bounceAnim - dt * 5);
-        bp.cushion.position.y = 0.16 + Math.sin(bp.bounceAnim * Math.PI) * 0.24;
+        bp.node.scaling.y = bp.bounceAnim > 0 ? 1 - Math.sin(bp.bounceAnim * Math.PI) * 0.28 : 1;
+        bp.cushion.position.y = 0.56 + Math.sin(bp.bounceAnim * Math.PI) * 0.22;
       }
     }
     for (const cp of w.checkpoints) {
@@ -1109,9 +1303,14 @@ export class GameEngineBabylon {
     const dt = Math.min(0.05, Math.max(0.001, this.engine.getDeltaTime() / 1000));
     this.elapsed += dt;
 
-    if (this.bannerMs > 0) {
-      this.bannerMs = Math.max(0, this.bannerMs - dt * 1000);
-      if (this.bannerMs === 0) this.emitHud();
+    if (this.loading) {
+      this.scene.render();
+      return;
+    }
+
+    if (this.bannerEndMs > 0 && performance.now() >= this.bannerEndMs) {
+      this.bannerEndMs = 0;
+      this.emitHud();
     }
 
     if (this.mode === 'menu' || this.mode === 'victory') {
@@ -1131,7 +1330,16 @@ export class GameEngineBabylon {
       );
       if (this.mode === 'menu') {
         this.camera.position.x = Math.sin(this.elapsed * 0.32) * 1.4;
-        this.camera.setTarget(new Vector3(0, 1.45, 0));
+        this.camera.setTarget(new Vector3(0, 1.95, 0));
+        if (this.menuWfFoamMat?.albedoTexture && 'vOffset' in this.menuWfFoamMat.albedoTexture) {
+          (this.menuWfFoamMat.albedoTexture as Texture).vOffset -= dt * 1.9;
+        }
+        for (let i = 0; i < this.menuFoamRings.length; i += 1) {
+          const fr = this.menuFoamRings[i];
+          fr.rotation.z += dt * 0.55;
+          const p = 1 + Math.sin(this.elapsed * 3.2 + i) * 0.1;
+          fr.scaling.set(p, p, 1);
+        }
       }
       void this.confettiPs;
     } else if (this.mode === 'playing') {
@@ -1157,8 +1365,8 @@ export class GameEngineBabylon {
       }
     }
 
-    this.updateLabels(dt);
     this.scene.render();
+    this.updateLabels(dt);
   };
 
   private handleResize = (): void => {
@@ -1185,6 +1393,7 @@ export class GameEngineBabylon {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    this.sceneInstrumentation?.dispose();
     this.engine.dispose();
   }
 }

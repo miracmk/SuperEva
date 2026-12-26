@@ -15,6 +15,8 @@ export class OverlayUI {
   private readonly victoryEl: HTMLDivElement;
   private readonly bannerEl: HTMLDivElement;
   private readonly labelsEl: HTMLDivElement;
+  private readonly loadingEl: HTMLDivElement;
+  private readonly loadingTextEl: HTMLDivElement;
 
   private readonly miracHeartsEl: HTMLSpanElement;
   private readonly miracStatusEl: HTMLSpanElement;
@@ -39,6 +41,17 @@ export class OverlayUI {
     this.labelsEl = document.createElement('div');
     this.labelsEl.className = 'labels-layer';
     this.root.appendChild(this.labelsEl);
+
+    this.loadingEl = document.createElement('div');
+    this.loadingEl.className = 'loading-overlay hidden';
+    this.loadingEl.innerHTML = `
+      <div class="loading-card">
+        <div class="loading-spinner"></div>
+        <div id="loading-text" class="loading-text">3D Dünya & İskelet Modelleri Yükleniyor...</div>
+      </div>
+    `;
+    this.root.appendChild(this.loadingEl);
+    this.loadingTextEl = this.loadingEl.querySelector('#loading-text') as HTMLDivElement;
 
     // Konsept C Frosted-Glass HUD with miniature Pixar character portraits!
     this.hudEl = document.createElement('div');
@@ -89,40 +102,41 @@ export class OverlayUI {
     this.bannerEl = document.createElement('div');
     this.bannerEl.className = 'level-banner hidden';
     this.bannerEl.innerHTML = `
-      <div id="banner-title" class="banner-title"></div>
-      <div id="banner-sub" class="banner-sub"></div>
+      <span id="banner-title" class="banner-title"></span>
+      <span class="banner-sep">•</span>
+      <span id="banner-sub" class="banner-sub"></span>
     `;
     this.root.appendChild(this.bannerEl);
 
-    // Menu Overlay over live Konsept C 3D diorama
+    // Menu Overlay over live Konsept A 3D diorama (tek hizalı sky-glass/pill kartlar!)
     this.menuEl = document.createElement('div');
     this.menuEl.className = 'menu-overlay';
     this.menuEl.innerHTML = `
       <div class="menu-header">
         <h1 class="game-title">SuperEva</h1>
-        <p class="game-subtitle">Antik Vadi’den Gölge Şatosu’na — Feleksan’ı Kurtarın!</p>
+        <p class="game-subtitle">Güneşli Vadi’den Gölge Şatosu’na — Felekşan’ı Kurtarın!</p>
       </div>
       <div class="menu-footer">
         <div class="controls-strip">
           <div class="ctrl-card blue-border">
             <img src="./assets/characters/mirac.png" class="ctrl-thumb" alt="Miraç" />
-            <div><strong>Miraç</strong><br/>← / → Koşma • ↑ / Space Çift Zıplama</div>
+            <div class="ctrl-text"><strong>Miraç</strong><br/><kbd>←</kbd> <kbd>→</kbd> Koş • <kbd>↑</kbd> <kbd>Space</kbd> Zıpla • <kbd>↓</kbd> Eğil</div>
           </div>
           <div class="ctrl-card pink-border">
             <img src="./assets/characters/elis_eva.png" class="ctrl-thumb" alt="Elis Eva" />
-            <div><strong>Elis Eva</strong><br/>A / D Koşma • W Çocuk Dostu Çift Zıplama</div>
+            <div class="ctrl-text"><strong>Elis Eva</strong><br/><kbd>A</kbd> <kbd>D</kbd> Koş • <kbd>W</kbd> Zıpla • <kbd>S</kbd> Eğil</div>
           </div>
         </div>
         <button id="btn-play" class="btn-primary">OYUNA BAŞLA</button>
         <div class="level-pills">
-          <button data-lvl="0" class="pill">1: Antik Vadi</button>
+          <button data-lvl="0" class="pill">1: Güneşli Vadi</button>
           <button data-lvl="1" class="pill">2: Kristal Mağara</button>
-          <button data-lvl="2" class="pill">3: Bulut Tapınağı</button>
+          <button data-lvl="2" class="pill">3: Bulut Krallığı</button>
           <button data-lvl="3" class="pill boss">4: Gölge Şatosu (Boss)</button>
         </div>
-        <div class="menu-hint">[M] Ses • [R] Yeniden • [ESC] Menü • ⚡ Yıldız Gücü • 🛡️ Kristal Kalkan</div>
+        <div class="menu-hint-pill">[M] Ses • [R] Yeniden • [ESC] Menü • ⚡ Yıldız Gücü • 🛡️ Kristal Kalkan</div>
       </div>
-      <div class="version-badge">v2.3 • Konsept C (Babylon.js 3D)</div>
+      <div class="version-badge">v4.0 • Pixar 3D (Konsept A)</div>
     `;
     this.root.appendChild(this.menuEl);
 
@@ -131,7 +145,7 @@ export class OverlayUI {
     this.victoryEl.className = 'victory-overlay hidden';
     this.victoryEl.innerHTML = `
       <div class="victory-header">
-        <h2 class="victory-title">Feleksan’ı Kurtardınız!</h2>
+        <h2 class="victory-title">Felekşan’ı Kurtardınız!</h2>
         <p class="victory-sub">Tebrikler Miraç ve Elis Eva!</p>
         <div id="victory-score" class="victory-score">Toplam Skor: 0</div>
       </div>
@@ -170,6 +184,13 @@ export class OverlayUI {
 
   private renderHearts(count: number): string {
     return [0, 1, 2].map((i) => (i < count ? '❤️' : '🖤')).join('');
+  }
+
+  public setLoading(active: boolean, text?: string): void {
+    if (text) {
+      this.loadingTextEl.textContent = text;
+    }
+    this.loadingEl.classList.toggle('hidden', !active);
   }
 
   public updateHud(state: HudState): void {
